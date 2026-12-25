@@ -1,0 +1,197 @@
+import os, tempfile, unittest
+
+tmp = tempfile.TemporaryDirectory()
+os.environ["DATABASE_URL"] = "sqlite:///" + tmp.name + "/tests.db"
+os.environ["SARVAM_API_KEY"] = ""
+from engine import *
+from fastapi.testclient import TestClient
+
+
+class Flow(unittest.TestCase):
+    def setUp(self):
+        limits.clear()  # Isolate each TestClient case from prior IP quotas.
+        self.c = TestClient(app, headers={"x-flow": "1"})
+        self.login()
+
+    def login(self):
+        r = self.c.post(
+            "/api/auth",
+            json=dict(
+                name=secrets.token_hex(7), password=secrets.token_hex(10), register=True
+            ),
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def act(self, op, **kw):
+        r = self.c.post("/api/run", data=dict(payload=json.dumps(dict(op=op, **kw))))
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def test_voice_bridge(self):
+        self.check_connector("voice", "KARYA_VOICE")
+
+    def test_cowork_bridge(self):
+        self.check_connector("cowork", "KARYA_COWORK")
+
+    def check_connector(self, source, prefix):
+        from unittest.mock import patch
+
+        token = secrets.token_urlsafe(32)
+        path = "/api/bridge/" + source
+        auth = {"Authorization": "Bearer " + token}
+        with patch.dict(
+            os.environ,
+            {
+                prefix + "_TOKEN": token,
+                prefix + "_USER": self.c.get("/api/state").json()["name"],
+            },
+        ):
+            self.assertEqual(
+                self.c.post(path, json={"action": "review"}).status_code, 403
+            )
+            self.assertEqual(
+                self.c.post(
+                    path, json={"action": "task", "goal": "Read"}, headers=auth
+                ).status_code,
+                200,
+            )
+            self.assertEqual(
+                self.c.post(
+                    path, json={"action": "task", "goal": "Read"}, headers=auth
+                ).status_code,
+                409,
+            )
+            d = self.c.get("/api/state").json()
+            self.assertFalse(d["tasks"])
+            d = self.act("approve", id=d["pending"]["nonce"])
+            self.assertEqual(len(d["tasks"]), 1)
+            self.assertEqual(
+                self.c.post(path, json={"action": "review"}, headers=auth).json()[
+                    "pending"
+                ][0]["title"],
+                "Read",
+            )
+
+    def test_duplicate(self):
+        for _ in range(2):
+            r = self.c.post(
+                "/api/run",
+                headers={"x-request-id": "same"},
+                data={"payload": json.dumps(dict(op="add", text="Once"))},
+            )
+            self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.json()["tasks"]), 1)
+
+    def test_extended(self):
+        t = self.act("add", text="Research")["tasks"][0]
+        d = self.act("add", text="Outline", parent=t["id"])
+        self.assertEqual(d["tasks"][1]["parent"], t["id"])
+        self.assertTrue(
+            self.act("progress", id=t["id"], custom=True)["tasks"][0]["active"]
+        )
+        self.act("focus", id=t["id"], custom=True, minutes=32)
+        self.assertTrue(self.act("pause")["sessions"][-1]["paused"])
+        self.assertNotIn("paused", self.act("resume")["sessions"][-1])
+        self.assertTrue(self.act("stop")["sessions"][-1]["ended"])
+        d = self.act("removeGoal", id="0")
+        self.assertEqual(len(d["history"]), 2)
+        d = self.act("approve", id=d["pending"]["nonce"])
+        self.assertEqual(len(d["history"]), 1)
+        self.assertTrue(d["events"][-1]["ms"] >= 0)
+        self.assertEqual(d["provider"], "missing")
+
+    def test_doc_actions(self):
+        r = self.c.post(
+            "/api/run",
+            data=dict(payload=json.dumps(dict(op="upload"))),
+            files={"file": ("course.txt", b"Algebra\nSubmit by 15/01/2027")},
+        )
+        self.assertEqual(r.status_code, 200)
+        for intent in ("summary", "deadlines", "actions", "question"):
+            d = self.act("agent", text="Submit", intent=intent)
+            self.assertIn("Submit", d["last"]["reply"])
+            self.assertFalse(d["tasks"])
+        self.assertTrue(self.act("agent", text="Plan", intent="study")["tasks"])
+        self.login()
+        d = self.c.get("/api/state").json()
+        self.assertEqual((d["docs"], d.get("events", [])), ([], []))
+
+    def test_languages(self):
+        for lang, row in study.items():
+            with self.subTest(lang=lang):
+                d = self.act("agent", text=row.split("|")[0], lang=lang)
+                self.assertEqual(len(d["last"]["ids"]), 3)
+                self.assertEqual(d["lang"], lang)
+
+    def test_workflow(self):
+        self.assertEqual(TestClient(app).get("/api/state").status_code, 401)
+        r = self.c.post(
+            "/api/run",
+            data=dict(
+                payload=json.dumps(
+                    dict(
+                        op="agent",
+                        text="నాకు రేపు పరీక్ష ఉంది. ఇంకా చదవడం మొదలు పెట్టలేదు. నాకు ఒక ప్లాన్ తయారు చేయి.",
+                    )
+                )
+            ),
+            files={"file": ("course.txt", b"Algebra\nGeometry")},
+        )
+        d = r.json()
+        self.assertIn("Algebra", d["tasks"][0]["title"])
+        self.assertEqual(len(d["last"]["trace"]), 8)
+        self.assertGreaterEqual(d["analysis"]["risk"], 30)
+        self.assertEqual(len(d["history"]), 1)
+        self.assertIn("BEGIN:VEVENT", self.c.get("/api/calendar").text)
+        t = d["tasks"][0]["id"]
+        self.assertTrue(self.act("focus", id=t)["sessions"])
+        self.assertEqual(self.act("stop")["analysis"]["completed"], 0)
+        self.assertEqual(self.act("complete", id=t)["analysis"]["completed"], 1)
+        self.login()
+        self.assertFalse(self.c.get("/api/state").json()["tasks"])
+
+    def test_documents(self):
+        from docx import Document
+
+        doc = Document()
+        doc.add_paragraph("Submit by 15/01/2027")
+        buf = io.BytesIO()
+        doc.save(buf)
+        payload = dict(payload=json.dumps(dict(op="agent", text="extract deadlines")))
+        r = self.c.post(
+            "/api/run", data=payload, files={"file": ("work.docx", buf.getvalue())}
+        )
+        self.assertIn("15/01/2027", r.json()["last"]["reply"])
+        for name in ["bad.pdf", "bad.exe"]:
+            self.assertEqual(
+                self.c.post(
+                    "/api/run", data=payload, files={"file": (name, b"invalid")}
+                ).status_code,
+                422,
+            )
+
+    def test_background(self):
+        self.act("add", text="Finish", start="2021-01-01T11:00")
+        sweep()
+        self.assertEqual(self.c.get("/api/state").json()["analysis"]["late"], 1)
+        self.act("auto")
+        sweep()
+        d = self.c.get("/api/state").json()
+        self.assertEqual(d["analysis"]["late"], 0)
+        self.assertEqual(d["analysis"]["delays"], 1)
+        self.assertFalse(d["tasks"][0]["done"])
+
+    def test_tools(self):
+        t = self.act("add", text="Read", start="2020-01-01T08:30")["tasks"][0]["id"]
+        self.assertEqual(self.act("reschedule")["analysis"]["delays"], 1)
+        self.assertEqual(
+            self.act("edit", text="Write", id=t)["tasks"][0]["title"], "Write"
+        )
+        d = self.act("delete", id=t)
+        self.assertTrue(d["tasks"])
+        self.assertFalse(self.act("approve", id=d["pending"]["nonce"])["tasks"])
+
+
+def tearDownModule():
+    db.dispose()
+    tmp.cleanup()

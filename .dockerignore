@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!engine.py
+!core.py
+!products.py
+!package.json
+!package-lock.json
+!index.html
+!main.tsx
+!style.css
+!vite.config.ts
+!public/
+!public/**
+!locale.ts

@@ -1,0 +1,2360 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Mic,
+  Paperclip,
+  ArrowUp,
+  LayoutGrid,
+  CalendarDays,
+  Brain,
+  Activity,
+  PanelLeft,
+  Play,
+  Trash2,
+  Pencil,
+  Plus,
+  Check,
+  Volume2,
+  LogOut,
+  Square,
+  Sparkles,
+  Download,
+  Timer,
+  Columns3,
+} from "lucide-react";
+import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from "recharts";
+import "./style.css";
+const languages = {
+  en: "English",
+  te: "తెలుగు",
+  hi: "हिन्दी",
+  ta: "தமிழ்",
+  kn: "ಕನ್ನಡ",
+  ml: "മലയാളം",
+  bn: "বাংলা",
+  mr: "मराठी",
+  gu: "ગુજરાતી",
+  pa: "ਪੰਜਾਬੀ",
+  od: "ଓଡ଼ିଆ",
+};
+const prompts = [
+  "What do you want to get done?",
+  "మీరు ఏం చేయాలనుకుంటున్నారు?",
+  "आप क्या करना चाहते हैं?",
+  "என்ன செய்ய வேண்டும்?",
+  "ಏನು ಮಾಡಬೇಕು?",
+  "എന്താണ് ചെയ്യേണ്ടത്?",
+  "কী করতে চান?",
+  "काय करायचे आहे?",
+  "શું કરવું છે?",
+  "ਕੀ ਕਰਨਾ ਹੈ?",
+  "କଣ କରିବେ?",
+];
+
+const sample = "నాకు రేపు పరీక్ష ఉంది. ఇంకా చదవడం మొదలు పెట్టలేదు. నాకు ఒక ప్లాన్ తయారు చేయి.";
+async function api(path: string, data?: any) {
+  const form = data instanceof FormData;
+  const r = await fetch("/api/" + path, {
+    signal: AbortSignal.timeout(path === "state" ? 10000 : 180000),
+    method: data ? "POST" : "GET",
+    headers: form
+      ? { "x-flow": "1", "x-request-id": crypto.randomUUID() }
+      : { "Content-Type": "application/json", "x-flow": "1" },
+    body: form ? data : JSON.stringify(data),
+  });
+  const a = await r.json().catch(() => null);
+  if (r.status === 401 && path === "state") return null;
+  if (!r.ok)
+    throw Error(
+      String(
+        r.status === 429
+          ? 80
+          : a?.detail?.includes?.("occupied")
+            ? 77
+            : r.status === 503
+              ? 79
+              : r.status < 500
+                ? 76
+                : 75,
+      ),
+    );
+  return a;
+}
+async function wav(blob: Blob) {
+  const context = new AudioContext({ sampleRate: 16000 });
+  const a = (
+    await context.decodeAudioData(await blob.arrayBuffer())
+  ).getChannelData(0);
+  await context.close();
+  const b = new DataView(new ArrayBuffer(44 + a.length * 2));
+  const str = (i: number, s: string) =>
+    [...s].forEach((c, j) => b.setUint8(i + j, c.charCodeAt(0)));
+  str(0, "RIFF");
+  str(8, "WAVEfmt ");
+  str(36, "data");
+  [
+    [4, 36 + a.length * 2],
+    [16, 16],
+    [24, 16000],
+    [28, 32000],
+    [40, a.length * 2],
+  ].forEach(([i, v]) => b.setUint32(i, v, true));
+  [
+    [20, 1],
+    [22, 1],
+    [32, 2],
+    [34, 16],
+  ].forEach(([i, v]) => b.setUint16(i, v, true));
+  a.forEach((v, i) =>
+    b.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true),
+  );
+  return new Blob([b], { type: "audio/wav" });
+}
+
+import { copy } from "./locale";
+import {
+  Sun,
+  Moon,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  AudioLines,
+  Orbit,
+  Globe2,
+  Mail,
+  LockKeyhole,
+  Clock3,
+  CheckCircle2,
+  Layers3,
+  X,
+  History,
+  Search,
+  FileText,
+  RotateCw,
+  Zap,
+  ChartNoAxesCombined,
+} from "lucide-react";
+const day = (n: number) => new Date(n + 19800000).toISOString().slice(0, 10);
+import "@fontsource-variable/inter";
+import {
+  Bot,
+  Bell,
+  Pause,
+  Settings,
+  Menu,
+  ArrowUpDown,
+  ListChecks,
+  BookOpen,
+  PanelRight,
+  UserRound,
+  MoreHorizontal,
+  CornerDownRight,
+  CheckCheck,
+} from "lucide-react";
+const titles = [90, 92, 2, 95, 97, 91, 93, 94, 96, 98, 99, 100];
+const routes = [0, 5, 1, 2, 6, 7, 3, 8, 4, 9, 10, 11];
+const glyphs = [
+  LayoutGrid,
+  Columns3,
+  CalendarDays,
+  Brain,
+  Activity,
+  Bot,
+  Timer,
+  FileText,
+  ChartNoAxesCombined,
+  Layers3,
+  Settings,
+  Download,
+];
+const stages: Record<string, number> = {
+  supervisor: 67,
+  document: 68,
+  detect: 69,
+  planning: 70,
+  schedule: 71,
+  execute: 72,
+  evaluate: 73,
+  remember: 3,
+};
+const operations: Record<string, number> = {
+  add: 29,
+  edit: 50,
+  complete: 51,
+  agent: 91,
+  translate: 24,
+  progress: 107,
+  delete: 49,
+  approve: 148,
+  cancel: 48,
+  reschedule: 71,
+  forget: 59,
+  removeDoc: 26,
+  editGoal: 50,
+  removeGoal: 49,
+  report: 37,
+  language: 15,
+  auto: 38,
+  memory: 3,
+  upload: 140,
+  selectDoc: 68,
+  focus: 30,
+  stop: 31,
+  pause: 116,
+  resume: 117,
+};
+function Wave({ rec }: { rec: MediaRecorder }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = new AudioContext(),
+      input = ctx.createMediaStreamSource(rec.stream),
+      an = ctx.createAnalyser();
+    input.connect(an);
+    an.fftSize = 256;
+    const a = new Uint8Array(128),
+      pen = canvas.current!.getContext("2d")!;
+    let id = 0;
+    function draw() {
+      an.getByteFrequencyData(a);
+      pen.clearRect(0, 0, 100, 32);
+      pen.fillStyle = "#159288";
+      for (let i = 0; i < 25; i++) {
+        const h = 2 + a[i] * 0.11;
+        pen.fillRect(i * 4, 16 - h / 2, 2, h);
+      }
+      id = requestAnimationFrame(draw);
+    }
+    draw();
+    return () => {
+      cancelAnimationFrame(id);
+      input.disconnect();
+      ctx.close();
+    };
+  }, [rec]);
+  return <canvas ref={canvas} width="100" height="32" />;
+}
+const localizedStatus = [
+  "Manual setup|Verified|Failed|Not tested",
+  "మాన్యువల్ సెటప్|ధృవీకరించాం|విఫలమైంది|పరీక్షించలేదు",
+  "मैन्युअल सेटअप|सत्यापित|विफल|अपरिक्षित",
+  "கைமுறை அமைப்பு|சரிபார்க்கப்பட்டது|தோல்வி|சோதிக்கவில்லை",
+  "ಕೈಯಾರೆ ಹೊಂದಿಸಿ|ಪರಿಶೀಲಿಸಲಾಗಿದೆ|ವಿಫಲ|ಪರೀಕ್ಷಿಸಿಲ್ಲ",
+  "സ്വയം സജ്ജമാക്കുക|പരിശോധിച്ചു|പരാജയം|പരിശോധിച്ചിട്ടില്ല",
+  "নিজে সেট করুন|যাচাইকৃত|ব্যর্থ|পরীক্ষা হয়নি",
+  "स्वतः सेट करा|सत्यापित|अयशस्वी|तपासले नाही",
+  "જાતે ગોઠવો|ચકાસ્યું|નિષ્ફળ|ચકાસ્યું નથી",
+  "ਆਪ ਸੈੱਟ ਕਰੋ|ਪ੍ਰਮਾਣਿਤ|ਅਸਫਲ|ਪਰਖਿਆ ਨਹੀਂ",
+  "ନିଜେ ସେଟ୍ କରନ୍ତୁ|ଯାଞ୍ଚ ହୋଇଛି|ବିଫଳ|ପରୀକ୍ଷା ହୋଇନାହିଁ",
+];
+function App() {
+  const [clip, setClip] = useState<any>(),
+    [dubLang, setDubLang] = useState("hi"),
+    [note, setNote] = useState(""),
+    [draft, confirmDraft] = useState(false);
+  async function playVoice(data: string) {
+    sound?.pause();
+    const audio = new Audio("data:audio/wav;base64," + data);
+    audio.onplaying = () => speak(audio);
+    audio.onpause = audio.onended = () => speak(undefined);
+    audio.onerror = () => {
+      speak(undefined);
+      error(79);
+    };
+    await audio.play();
+  }
+  const [refreshing, refresh] = useState(false);
+  const [menu, show] = useState(""),
+    [failed, fail] = useState(false),
+    [stage, setStage] = useState(""),
+    [taskQ, filter] = useState(""),
+    [sort, order] = useState(131),
+    [priority, limit] = useState(0),
+    [cal, view] = useState(111),
+    [duration, minutes] = useState(25),
+    [target, select] = useState(""),
+    [breakEnd, rest] = useState(Number(sessionStorage.breakEnd) || 0),
+    [pausedBreak, hold] = useState(0),
+    [answer, result] = useState<any>(),
+    [stamp, started] = useState(0),
+    [percent, upload] = useState(-1),
+    [saved, notify] = useState(0);
+  const discard = useRef(false);
+  const numbers = (v: number) => new Intl.NumberFormat(locale).format(v);
+
+  const [d, set] = useState<any>(),
+    [busy, wait] = useState(false),
+    [err, error] = useState(0),
+    [sign, signup] = useState(true),
+    [tab, go] = useState(0),
+    [thin, toggle] = useState(false),
+    [q, type] = useState(""),
+    [file, attach] = useState<File>(),
+    [rec, record] = useState<MediaRecorder>(),
+    [lang, choose] = useState(
+      localStorage.lang in copy ? localStorage.lang : "en",
+    ),
+    [time, tick] = useState(Date.now()),
+    [install, prompt] = useState<any>(),
+    [edit, editing] = useState<any>(),
+    [selected, pick] = useState(day(Date.now())),
+    [search, find] = useState(""),
+    [light, theme] = useState(localStorage.theme !== "dark"),
+    [sound, speak] = useState<HTMLAudioElement>(),
+    [memo, remember] = useState<any>();
+  const picker = useRef<HTMLInputElement>(null),
+    tr = copy[lang],
+    locale = (lang === "od" ? "or" : lang) + "-IN";
+  const labels =
+    localizedStatus[Object.keys(languages).indexOf(lang)].split("|");
+  const fmt = (
+    v: string,
+    options: Intl.DateTimeFormatOptions = {
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    },
+  ) =>
+    new Date(v).toLocaleString(locale, {
+      ...options,
+      timeZone: "Asia/Kolkata",
+    });
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title =
+      "KaryaFlow AI · " + (d ? tr[titles[tab]] : tr[5] + " " + tr[6]);
+    localStorage.lang = lang;
+    document.documentElement.dataset.theme = localStorage.theme = light
+      ? "light"
+      : "dark";
+  }, [lang, light, tab, !!d]);
+  useEffect(() => {
+    api("state")
+      .then((a) => {
+        set(a);
+        if (a) choose(a.lang);
+      })
+      .catch(() => fail(true));
+    const id = setInterval(() => tick(Date.now()), 1000);
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      prompt(e);
+    });
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (!d || busy) return;
+    const id = setInterval(
+      () =>
+        api("state")
+          .then((v) => {
+            if (!v) location.reload();
+            else set(v);
+          })
+          .catch(() => {}),
+      30000,
+    );
+    return () => clearInterval(id);
+  }, [busy, d]);
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(
+      () =>
+        api("stage")
+          .then((v) => setStage(v.stage))
+          .catch(() => {}),
+      550,
+    );
+    return () => {
+      clearInterval(id);
+      setStage("");
+    };
+  }, [busy]);
+  useEffect(() => {
+    sessionStorage.breakEnd = String(breakEnd);
+  }, [breakEnd]);
+  async function work(fn: () => Promise<void>) {
+    if (busy) return;
+    wait(true);
+    error(0);
+    try {
+      await fn();
+    } catch (e: any) {
+      error(navigator.onLine ? Number(e.message) || 75 : 130);
+    } finally {
+      wait(false);
+    }
+  }
+  function run(op: string, extra: any = {}) {
+    return work(async () => {
+      if (
+        op === "agent" &&
+        draft &&
+        !window.confirm(tr[148] + " · " + extra.text)
+      )
+        return;
+      const f = new FormData();
+      f.append("payload", JSON.stringify({ op, lang, ...extra }));
+      if (file && (op === "agent" || op === "upload")) f.append("file", file);
+      let a: any;
+      if (f.has("file")) {
+        try {
+          a = await new Promise((resolve, reject) => {
+            const x = new XMLHttpRequest();
+            x.open("POST", "/api/run");
+            x.timeout = 180000;
+            x.setRequestHeader("x-flow", "1");
+            x.setRequestHeader("x-request-id", crypto.randomUUID());
+            x.responseType = "json";
+            x.upload.onprogress = (e) => {
+              if (e.lengthComputable)
+                upload(Math.round((100 * e.loaded) / e.total));
+            };
+            x.onload = () =>
+              x.status === 200
+                ? resolve(x.response)
+                : reject(Error(x.status === 422 ? "76" : "75"));
+            x.onerror = x.ontimeout = () => reject(Error("75"));
+            x.send(f);
+          });
+        } finally {
+          upload(-1);
+        }
+      } else a = await api("run", f);
+      set(a);
+      choose(a.lang);
+      if (op !== "speak" && op !== "translate") notify(Date.now());
+      if (op === "upload") {
+        attach(undefined);
+        result(undefined);
+      }
+      if (op === "selectDoc" || op === "approve") result(undefined);
+      if (
+        ["translate", "report", "focus", "reschedule", "add", "edit"].includes(
+          op,
+        )
+      )
+        result(a.last);
+      if (op === "focus") {
+        rest(0);
+        hold(0);
+      }
+      if (op === "agent") {
+        confirmDraft(false);
+        setNote("");
+        type("");
+        attach(undefined);
+        result(a.last);
+      }
+      if (op === "add" || op === "edit") {
+        editing(undefined);
+        if (tab === 2) pick(a.tasks.at(-1).start.slice(0, 10));
+      }
+      if (op === "editGoal") remember(undefined);
+      if (op === "speak") {
+        if (!a.audio) throw Error(a.provider === "invalid" ? "128" : "79");
+        setClip({ audio: a.audio, lang: a.lang });
+        setDubLang(a.lang === "hi" ? "te" : "hi");
+        await playVoice(a.audio);
+      }
+    });
+  }
+  async function listen(dictation: any = false) {
+    if (sound) {
+      sound.pause();
+      return;
+    }
+    if (rec) {
+      if (rec.state === "recording") rec.stop();
+      return;
+    }
+    let stream: MediaStream | undefined;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const m = new MediaRecorder(stream);
+      m.ondataavailable = (e) =>
+        !discard.current &&
+        work(async () => {
+          const f = new FormData();
+          f.append("file", await wav(e.data), "voice.wav");
+          const a = await api(dictation === true ? "dictate" : "listen", f);
+          set(await api("state"));
+          if (!a.text) throw Error(d.provider === "invalid" ? "128" : "79");
+          confirmDraft(dictation === true);
+          setNote(
+            dictation === true
+              ? (a.degraded ? tr[79] + " · " : "") +
+                  (typeof a.notes === "string"
+                    ? a.notes
+                    : JSON.stringify(a.notes))
+              : "",
+          );
+          type(a.text);
+          if (a.lang in languages) choose(a.lang);
+        });
+      m.onstop = () => {
+        stream?.getTracks().forEach((t) => t.stop());
+        record(undefined);
+      };
+      discard.current = false;
+      started(Date.now());
+      m.start();
+      record(m);
+      error(0);
+      setTimeout(() => {
+        if (m.state === "recording") m.stop();
+      }, 28000);
+    } catch {
+      stream?.getTracks().forEach((t) => t.stop());
+      error(78);
+    }
+  }
+  const mode = rec ? 19 : sound ? 20 : busy ? 18 : 21;
+  const icon = (n: number, I: any, fn: () => any, disabled = false) => (
+    <button
+      type="button"
+      title={tr[n]}
+      aria-label={tr[n]}
+      disabled={disabled}
+      onClick={fn}
+    >
+      <I />
+    </button>
+  );
+  const logo = (
+    <div className="brand">
+      <img src="/192.png" alt="" />
+      <b>
+        KaryaFlow <em>AI</em>
+      </b>
+    </div>
+  );
+  const tools = (
+    <div className="line tools">
+      {install &&
+        icon(16, Download, () => {
+          install.prompt();
+          prompt(undefined);
+        })}
+      <label className="line">
+        <Globe2 />
+        <select
+          disabled={busy}
+          aria-label={tr[15]}
+          value={lang}
+          onChange={(e) => {
+            if (d) run("language", { lang: e.target.value });
+            else {
+              sessionStorage.manual = "yes";
+              choose(e.target.value);
+            }
+          }}
+        >
+          {Object.entries(languages).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+      {icon(14, light ? Moon : Sun, () => theme(!light))}
+    </div>
+  );
+  const warning = err > 0 && (
+    <div role="alert" className="warning">
+      {tr[err]}
+      {d && [75, 79, 130].includes(err) && (
+        <button onClick={refreshState}>{tr[75]}</button>
+      )}
+      {icon(81, X, () => error(0))}
+    </div>
+  );
+  if (d === undefined)
+    return (
+      <div className="loading">
+        {logo}
+        <h2>
+          {tr[5]} {tr[6]}
+        </h2>
+        {failed ? (
+          <>
+            <p>{tr[navigator.onLine ? 79 : 130]}</p>
+            <button className="primary" onClick={() => location.reload()}>
+              {tr[75]}
+            </button>
+          </>
+        ) : (
+          <>
+            <progress />
+            <p>{tr[101]}…</p>
+          </>
+        )}
+        <small>{tr[102]} Sarvam AI</small>
+      </div>
+    );
+  if (!d)
+    return (
+      <div className="landing">
+        <header>
+          {logo}
+          {tools}
+        </header>
+        <div className="intro">
+          <section>
+            <small>
+              <CheckCheck /> KaryaFlow AI
+            </small>
+            <h1>
+              {tr[5]}
+              <br />
+              <em>{tr[6]}</em>
+            </h1>
+            <p>{tr[87]}</p>
+          </section>
+          <form
+            className="auth card"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              const fields = Object.fromEntries(new FormData(e.currentTarget));
+              if (
+                String(fields.name).length < 3 ||
+                String(fields.password).length < 10
+              )
+                return error(76);
+              work(async () => {
+                await api("auth", { ...fields, register: sign });
+                const a = await api("state");
+                set(a);
+                if (sign || sessionStorage.manual === "yes") {
+                  if (a.lang !== lang) {
+                    const f = new FormData();
+                    f.append(
+                      "payload",
+                      JSON.stringify({ op: "language", lang }),
+                    );
+                    set(await api("run", f));
+                  }
+                } else choose(a.lang);
+                sessionStorage.removeItem("manual");
+              });
+            }}
+          >
+            <small>
+              <Sparkles /> {tr[91]}
+            </small>
+            <h2>{tr[sign ? 7 : 8]}</h2>
+            <label>
+              {tr[9]}
+              <div className="input">
+                <Mail />
+                <input
+                  name="name"
+                  autoComplete="username"
+                  maxLength={80}
+                  placeholder={tr[9]}
+                />
+              </div>
+            </label>
+            <label>
+              {tr[10]}
+              <div className="input">
+                <LockKeyhole />
+                <input
+                  name="password"
+                  autoComplete={sign ? "new-password" : "current-password"}
+                  type="password"
+                  maxLength={128}
+                  placeholder={tr[11]}
+                />
+              </div>
+            </label>
+            {warning}
+            <button className="primary" disabled={busy}>
+              {busy ? tr[18] : tr[sign ? 7 : 8]}
+              <ArrowRight />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                signup(!sign);
+                error(0);
+              }}
+            >
+              {tr[sign ? 86 : 85]} <em>{tr[sign ? 8 : 7]}</em>
+            </button>
+            <p>{tr[12]}</p>
+          </form>
+        </div>
+      </div>
+    );
+
+  const a = d.analysis,
+    tasks = [...d.tasks].sort((x, y) => x.start.localeCompare(y.start)),
+    open = tasks.filter((t) => !t.done),
+    f = d.sessions.at(-1),
+    left =
+      f && !f.ended
+        ? Math.max(
+            0,
+            Math.ceil(
+              (Date.parse(f.end) - (f.paused ? Date.parse(f.paused) : time)) /
+                1000,
+            ),
+          )
+        : 0,
+    last = d.last,
+    doc = d.docs.at(-1);
+  const chart = Array.from({ length: 7 }, (_, i) => {
+    const date = day(time - (6 - i) * 86400000);
+    return {
+      date: fmt(date, { weekday: "short" }),
+      [tr[32]]: tasks.filter((t) => t.done.startsWith(date)).length,
+    };
+  });
+  const [yr, mo] = selected.split("-").map(Number),
+    month = (delta: number) => day(Date.UTC(yr, mo - 1 + delta, 1)),
+    start = new Date(month(0)).getUTCDay(),
+    count = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+  const history = d.history
+    .map((h: any, i: number) => ({ ...h, i }))
+    .reverse()
+    .filter(
+      (h: any) =>
+        tab !== 3 ||
+        (h.goal + " " + h.reply).toLowerCase().includes(search.toLowerCase()),
+    );
+  const add = (date?: string) => (
+    <button
+      className="soft"
+      onClick={() => editing(date ? { start: date + "T09:00" } : {})}
+    >
+      <Plus />
+      {tr[29]}
+    </button>
+  );
+  const empty = (title = 41) => (
+    <div className="empty">
+      <Orbit />
+      <b>{tr[title]}</b>
+      {title === 41 && <p>{tr[42]}</p>}
+    </div>
+  );
+  const status = (t: any) =>
+    t.done ? 32 : Date.parse(t.end) < time ? 33 : t.active ? 107 : 34;
+  function row(t: any) {
+    return (
+      <article
+        draggable={!t.done}
+        onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
+        key={t.id}
+        className={"task s" + status(t)}
+      >
+        <button
+          title={tr[51]}
+          aria-label={tr[51]}
+          disabled={!!t.done}
+          onClick={() => run("complete", { id: t.id })}
+        >
+          {t.done ? <CheckCircle2 /> : <span className="circle" />}
+        </button>
+        <div className="grow">
+          {t.parent && <p>↳ {tasks.find((v) => v.id === t.parent)?.title}</p>}
+          <b>{t.title}</b>
+          <p>
+            {fmt(t.start)} · {numbers(t.minutes)} {tr[45]} · →{" "}
+            {fmt(t.end, { hour: "numeric", minute: "2-digit" })} ·{" "}
+            <span title={tr[46]}>{"◆".repeat(t.priority)}</span>
+          </p>
+          {!!t.delays && (
+            <p>
+              {tr[36]} ×{t.delays} · {fmt(t.original)}
+            </p>
+          )}
+        </div>
+        <div className="line actions">
+          {!t.done && (
+            <>
+              {icon(30, Play, () => run("focus", { id: t.id }), !!left)}
+              {tab === 1 && (
+                <>
+                  {icon(24, Globe2, () => translateText(t.title))}
+                  {icon(108, CornerDownRight, () => editing({ parent: t.id }))}
+                  {icon(
+                    t.active ? 34 : 107,
+                    t.active ? RotateCw : ListChecks,
+                    () => run("progress", { id: t.id, custom: !t.active }),
+                  )}
+                </>
+              )}
+              {icon(50, Pencil, () => editing(t))}
+            </>
+          )}
+          {icon(49, Trash2, () => run("delete", { id: t.id }))}
+        </div>
+      </article>
+    );
+  }
+  const receipt = (h: any) => {
+    const r = h?.reply || "";
+    if (!r) return "";
+    if (/^Today ·/.test(r))
+      return [32, 30, 33, 35]
+        .map((k, i) => tr[k] + " " + r.match(/\d+/g)?.[i])
+        .join(" · ");
+    if (/^Scheduled \d+ blocks/.test(r)) return tr[34] + " · " + h.ids.length;
+    if (r.startsWith("Focus timer started"))
+      return tr[30] + " · " + r.match(/\d+/)?.[0] + " " + tr[45];
+    if (r === "Translation unavailable") return tr[79];
+    if (r === "No overdue blocks.") return tr[33] + " · 0";
+    if (r === "No explicit deadlines found.") return tr[61];
+    return r;
+  };
+  const method = (h: any) => (h.method.startsWith("Local") ? tr[66] : h.method);
+  const workflow = last && (
+    <div className="flow">
+      {last.trace.map((s: string, i: number) => (
+        <div key={i} className={s.includes("skipped") ? "skip" : ""}>
+          {s.includes("skipped") ? "–" : <Check />}
+          {tr[[67, 68, 69, 70, 71, 72, 73, 3][i]]}
+        </div>
+      ))}
+    </div>
+  );
+  const stats = [
+    [104, tasks.length, Layers3],
+    [82, open.length, ListChecks],
+    [33, a.late, Clock3],
+    [32, a.completed, CheckCircle2],
+    [83, a.focus, Clock3],
+    [35, a.risk, Activity],
+  ];
+
+  const pending = d.pending,
+    events = [...(d.events || [])].reverse(),
+    today = day(time);
+  const plusDay = (n: number) => day(Date.parse(selected) + 86400000 * n);
+  const dates =
+    cal === 113
+      ? [selected]
+      : cal === 112
+        ? Array.from({ length: 7 }, (_, i) =>
+            plusDay(i - new Date(selected).getUTCDay()),
+          )
+        : [selected];
+  const stepDate = (n: number) =>
+    pick(cal === 111 ? month(n) : plusDay(n * (cal === 112 ? 7 : 1)));
+  const visible = tasks
+    .filter(
+      (t) =>
+        t.title.toLowerCase().includes(taskQ.toLowerCase()) &&
+        (!priority || t.priority === priority),
+    )
+    .sort((a, b) =>
+      sort === 46 ? b.priority - a.priority : a.end.localeCompare(b.end),
+    );
+  const change = (i: number) => {
+    go(i);
+    show("");
+    window.scrollTo(0, 0);
+  };
+  async function refreshState() {
+    if (refreshing) return;
+    refresh(true);
+    try {
+      const fresh = await api("state");
+      if (!fresh) {
+        location.reload();
+        return;
+      }
+      set(fresh);
+      choose(fresh.lang);
+      error(0);
+    } catch {
+      error(navigator.onLine ? 75 : 130);
+    } finally {
+      refresh(false);
+    }
+  }
+  const taskCount = tasks.length - open.length,
+    ratio = tasks.length ? Math.round((100 * taskCount) / tasks.length) : 0;
+  const timer = (val: number) =>
+    [Math.floor(val / 60), val % 60]
+      .map((v) =>
+        v.toLocaleString(locale, {
+          minimumIntegerDigits: 2,
+          useGrouping: false,
+        }),
+      )
+      .join(":");
+  const remaining =
+    pausedBreak || Math.max(0, Math.ceil((breakEnd - time) / 1000));
+  const sessions = (
+    <section className="card">
+      <h2>{tr[119]}</h2>
+      {!d.sessions.length && empty(64)}
+      {[...d.sessions]
+        .reverse()
+        .slice(0, 30)
+        .map((s: any, i: number) => (
+          <div className="entry" key={i}>
+            <b>{s.title === "Focus" ? tr[30] : s.title}</b>
+            <p>
+              {fmt(s.start)} ·{" "}
+              {
+                tr[
+                  s.paused
+                    ? 116
+                    : s.ended && s.ended < s.end
+                      ? 31
+                      : Date.parse(s.end) <= time
+                        ? 32
+                        : 107
+                ]
+              }{" "}
+              ·{" "}
+              {numbers(
+                Math.floor(
+                  Math.max(
+                    0,
+                    (Date.parse(s.paused || s.ended || s.end) -
+                      Date.parse(s.start)) /
+                      1000 -
+                      (s.gap || 0),
+                  ) / 60,
+                ),
+              )}{" "}
+              {tr[45]}
+            </p>
+          </div>
+        ))}
+    </section>
+  );
+  const ops = (list: any[]) =>
+    list.map((e, i) => (
+      <div key={i} className="event">
+        <div className="line">
+          <b className="grow">{tr[operations[e.op] || 72]}</b>
+          <span>
+            {tr[e.status === "pending" ? 148 : e.status === "ok" ? 32 : 75]}{" "}
+            {Number(e.status) > 0 ? "HTTP " + e.status : ""}
+          </span>
+        </div>
+        <p>
+          {fmt(e.at)} · {numbers(e.ms)} ms · {tr[138]} × {numbers(e.ids.length)}
+        </p>
+        {tab === 4 &&
+          e.ids.map((id: string) => (
+            <p key={id}>{tasks.find((t) => t.id === id)?.title}</p>
+          ))}
+        {tab === 4 && Number(e.status) > 0 && (
+          <button onClick={() => change(5)}>{tr[75]}</button>
+        )}
+        {tab === 4 && (
+          <div className="flow">
+            {e.trace.map((s: string, j: number) => (
+              <div className={s.includes("skipped") ? "skip" : ""} key={j}>
+                {e.status === "ok" && !s.includes("skipped") ? <Check /> : "–"}
+                {tr[stages[s] || [67, 68, 69, 70, 71, 72, 73, 3][j]]}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    ));
+  const trend = (
+    <section className="card">
+      <h2>
+        {tr[32]} · {tr[62]}
+      </h2>
+      <ResponsiveContainer width="100%" height={166}>
+        <BarChart data={chart}>
+          <XAxis dataKey="date" tick={{ fill: "var(--muted)", fontSize: 12 }} />
+          <Tooltip contentStyle={{ background: "var(--bg)" }} />
+          <Bar dataKey={tr[32]} fill="#6264c8" radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </section>
+  );
+  const logOut = () =>
+    work(async () => {
+      await api("logout", {});
+      sessionStorage.clear();
+      location.reload();
+    });
+  const speaker = (h: any) =>
+    icon(sound ? 31 : 27, sound ? Square : Volume2, () =>
+      sound ? sound.pause() : run("speak", { text: scheduleText(h) }),
+    );
+  const output = answer && answer.at === last?.at ? answer : last;
+  const scheduleText = (h: any) =>
+    [
+      receipt(h),
+      ...tasks
+        .filter((t) => h.ids?.includes(t.id))
+        .map((t) => fmt(t.start) + " · " + t.title),
+    ]
+      .join(". ")
+      .slice(0, 500);
+  const translateText = (text: string) =>
+    run("translate", { text: text.slice(0, 950) }).then(() => change(5));
+  const provider = d.provider !== "configured" && (
+    <p className="offline">
+      {tr[66]} · Sarvam AI · {tr[d.provider === "invalid" ? 128 : 79]}
+    </p>
+  );
+
+  return (
+    <div
+      className={
+        "shell " + (thin ? "slim " : "") + (menu === "nav" ? "drawer" : "")
+      }
+    >
+      <aside>
+        {logo}
+        <nav>
+          {routes.map((i) => {
+            const I = glyphs[i];
+            return (
+              <button
+                key={i}
+                data-tab={i}
+                title={tr[titles[i]]}
+                className={tab === i ? "active" : ""}
+                onClick={() => change(i)}
+              >
+                <I />
+                <span>{tr[titles[i]]}</span>
+              </button>
+            );
+          })}
+        </nav>
+        <div className="profile">
+          <span>{d.name[0]}</span>
+          <b>{d.name}</b>
+          {icon(13, LogOut, logOut)}
+        </div>
+      </aside>
+      {menu && (
+        <button
+          className="scrim"
+          aria-label={tr[81]}
+          onClick={() => show("")}
+        />
+      )}
+      <div className="bottom">
+        {[0, 5, 1, 2].map((i) => {
+          const I = glyphs[i];
+          return (
+            <button
+              key={i}
+              className={tab === i ? "active" : ""}
+              onClick={() => change(i)}
+            >
+              <I />
+              {tr[titles[i]]}
+            </button>
+          );
+        })}
+        {icon(17, Menu, () => show("nav"))}
+      </div>
+      <main>
+        <header>
+          {icon(17, PanelLeft, () =>
+            innerWidth < 981 ? show("nav") : toggle(!thin),
+          )}
+          <span className="crumb">{tr[74]} /</span>
+          <b>{tr[titles[tab]]}</b>
+          {tools}
+          {icon(75, RotateCw, refreshState, refreshing || busy)}
+          {icon(137, Bell, () => show(menu === "events" ? "" : "events"))}
+          {icon(147, UserRound, () =>
+            show(menu === "account" ? "" : "account"),
+          )}
+        </header>
+        {menu === "events" && (
+          <div className="pop card">
+            <h2>{tr[137]}</h2>
+            {events.length ? ops(events.slice(0, 4)) : empty(64)}
+            <button onClick={() => change(4)}>{tr[97]}</button>
+          </div>
+        )}
+        {menu === "account" && (
+          <div className="pop card">
+            <b>{d.name}</b>
+            <button onClick={() => change(10)}>{tr[99]}</button>
+            <button onClick={logOut}>{tr[13]}</button>
+          </div>
+        )}
+        {!edit && !memo && warning}
+        {!busy && !err && time - saved < 2200 && (
+          <div className="toast" role="status">
+            <Check />
+            {tr[146]}
+          </div>
+        )}
+        {rec && (
+          <div className="notice">
+            <Wave rec={rec} />
+            {tr[19]} {timer(Math.max(0, Math.floor((time - stamp) / 1000)))}
+            {icon(139, Square, listen)}
+            {icon(48, X, () => {
+              discard.current = true;
+              rec.stop();
+            })}
+          </div>
+        )}
+        {sound && (
+          <div className="notice">
+            {tr[20]}
+            {icon(31, Square, () => sound.pause())}
+          </div>
+        )}
+        <fieldset disabled={busy}>
+          {busy && (
+            <div role="status" className="notice">
+              <RotateCw />
+              {tr[stages[stage] || 18]}…{" "}
+              {percent >= 0 && <progress max="100" value={percent} />}
+            </div>
+          )}
+          {left > 0 && tab !== 6 && (
+            <div className="notice">
+              <Timer />
+              {f.title === "Focus" ? tr[30] : f.title} · {Math.floor(left / 60)}
+              :{String(left % 60).padStart(2, "0")}
+              {icon(31, Square, () => run("stop"))}
+            </div>
+          )}
+          <div className="page" key={tab}>
+            {refreshing ? (
+              <div
+                className={"skeleton sk" + tab}
+                role="status"
+                aria-label={tr[18]}
+              >
+                {Array.from(
+                  { length: tab === 2 ? 35 : tab === 8 ? 7 : 6 },
+                  (_, i) => (
+                    <i
+                      style={
+                        tab === 8 ? { height: (3 + (i % 4)) * 30 } : undefined
+                      }
+                      key={i}
+                    />
+                  ),
+                )}
+              </div>
+            ) : (
+              <>
+                {tab !== 0 && tab !== 1 && tab !== 3 && (
+                  <h1 className="heading">{tr[titles[tab]]}</h1>
+                )}
+                {[0, 5, 7].includes(tab) && (
+                  <>
+                    {" "}
+                    {tab === 0 && (
+                      <div className="line heading">
+                        <div className="grow">
+                          <small>
+                            {fmt(day(time), {
+                              weekday: "long",
+                              day: "numeric",
+                              month: "long",
+                            })}{" "}
+                            · IST
+                          </small>
+                          <h1>
+                            {tr[103]}, {d.name}
+                          </h1>
+                        </div>
+                        {add()}
+                      </div>
+                    )}
+                    <section className={"card command m" + mode}>
+                      <button
+                        className="voice"
+                        title={tr[mode]}
+                        onClick={listen}
+                      >
+                        <span>
+                          {rec || sound ? <Square /> : <AudioLines />}
+                          {tr[mode]}
+                        </span>
+                      </button>
+                      <div className="composer">
+                        <small>
+                          <Sparkles /> KaryaFlow AI
+                        </small>
+                        <textarea
+                          rows={1}
+                          maxLength={2500}
+                          value={q}
+                          placeholder={
+                            tab === 7
+                              ? tr[124]
+                              : prompts[Object.keys(languages).indexOf(lang)]
+                          }
+                          onChange={(e) => type(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (
+                              e.key === "Enter" &&
+                              !e.shiftKey &&
+                              !e.nativeEvent.isComposing &&
+                              q.trim() &&
+                              !rec
+                            ) {
+                              e.preventDefault();
+                              run("agent", {
+                                text: q,
+                                intent: tab === 7 ? "question" : "",
+                              });
+                            }
+                          }}
+                        />
+                        <div className="line">
+                          <input
+                            hidden
+                            ref={picker}
+                            type="file"
+                            accept=".txt,.pdf,.docx,.png,.jpg,.jpeg"
+                            onChange={(e) => {
+                              attach(e.target.files?.[0]);
+                              e.target.value = "";
+                            }}
+                          />
+                          {icon(23, Paperclip, () => picker.current?.click())}
+                          <button
+                            className="chip"
+                            onClick={() => {
+                              type(sample);
+                              choose("te");
+                            }}
+                          >
+                            {tr[25]}
+                          </button>
+                          {tab === 5 && (
+                            <button
+                              className="chip"
+                              disabled={!!rec}
+                              onClick={() => listen(true)}
+                            >
+                              Dictate
+                            </button>
+                          )}
+                          <span className="grow" />
+                          {q && (
+                            <button
+                              onClick={() => run("translate", { text: q })}
+                            >
+                              {tr[24]}
+                            </button>
+                          )}
+                          {icon(
+                            rec || sound ? 31 : 21,
+                            rec || sound ? Square : Mic,
+                            listen,
+                          )}
+                          <button
+                            className="primary"
+                            aria-label={tr[22]}
+                            disabled={!q.trim() || !!rec}
+                            onClick={() =>
+                              run("agent", {
+                                text: q,
+                                intent: tab === 7 ? "question" : "",
+                              })
+                            }
+                          >
+                            <ArrowUp />
+                          </button>
+                        </div>
+                        {tab === 7 && file && (
+                          <button
+                            className="soft"
+                            onClick={() => run("upload")}
+                          >
+                            {tr[140]}
+                          </button>
+                        )}
+                        {(file || doc) && (
+                          <div className="line">
+                            <FileText />
+                            {file?.name || doc.name}
+                            {!file &&
+                              " · " +
+                                (doc.source === "Local" ? tr[66] : doc.source)}
+                            {icon(26, X, () =>
+                              file ? attach(undefined) : run("removeDoc"),
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </section>
+                    {note && (
+                      <section className="card">
+                        <b>Dictate · {tr[122]}</b>
+                        <p>{note}</p>
+                      </section>
+                    )}
+                    {provider}
+                    {output?.reply && (
+                      <section className="card">
+                        <small>
+                          {method(output)} · {output.source}{" "}
+                          {output.source &&
+                            method(output) === tr[66] &&
+                            tr[143]}
+                        </small>
+                        <div className="line">
+                          <div className="grow reply">{receipt(output)}</div>
+                          {speaker(output)}
+                          {icon(24, Globe2, () =>
+                            translateText(scheduleText(output)),
+                          )}
+                        </div>
+                        {output.improvement && (
+                          <p>Gemma 4 · {output.improvement}</p>
+                        )}
+                        {!!output.matches && (
+                          <p>
+                            EmbeddingGemma · {tr[3]} × {output.matches}
+                          </p>
+                        )}
+                        {output.decision?.priority && (
+                          <p>
+                            Sarvam Prism · {tr[46]} {output.decision.priority} ·{" "}
+                            {tr[35]} {output.decision.risk} · {tr[73]}{" "}
+                            {output.decision.coverage}
+                          </p>
+                        )}
+                        {tab !== 0 &&
+                          tasks
+                            .filter((t) => output.ids?.includes(t.id))
+                            .map(row)}
+                        {last === output && workflow}
+                      </section>
+                    )}
+                    {tab === 5 && (
+                      <>
+                        <div className="line">
+                          <button
+                            className="soft"
+                            onClick={() => {
+                              type(tr[123]);
+                              run("agent", {
+                                text: tr[123],
+                                intent: doc ? "study" : "",
+                              });
+                            }}
+                            disabled={!doc}
+                          >
+                            {tr[123]}
+                          </button>
+                          <button
+                            className="soft"
+                            onClick={() => run("report")}
+                          >
+                            {tr[37]}
+                          </button>
+                          <button className="soft" onClick={() => change(7)}>
+                            {tr[94]}
+                          </button>
+                          <button onClick={() => change(3)}>{tr[58]}</button>
+                        </div>
+                        {history.length
+                          ? history.map((h: any) => (
+                              <section className="card entry" key={h.i}>
+                                <small>
+                                  {fmt(h.at)} · {method(h)}
+                                </small>
+                                <h2>{h.goal}</h2>
+                                <div className="reply">{receipt(h)}</div>
+                                <div className="line">
+                                  {h.reply && speaker(h)}
+                                  <button
+                                    onClick={() => {
+                                      type(h.goal);
+                                      window.scrollTo(0, 0);
+                                    }}
+                                  >
+                                    {tr[60]}
+                                  </button>
+                                  {icon(49, Trash2, () =>
+                                    run("removeGoal", { id: String(h.i) }),
+                                  )}
+                                </div>
+                              </section>
+                            ))
+                          : empty(64)}
+                      </>
+                    )}
+                    {tab === 7 && (
+                      <div className="split">
+                        <section className="card">
+                          <h2>{tr[125]}</h2>
+                          {doc ? (
+                            <>
+                              <p>
+                                {doc.name} ·{" "}
+                                {doc.source === "Local" ? tr[66] : doc.source}
+                              </p>
+                              <div className="reply preview">{doc.text}</div>
+                            </>
+                          ) : (
+                            <button onClick={() => picker.current?.click()}>
+                              <Paperclip />
+                              PDF · TXT · DOCX · PNG · JPEG (5 MB)
+                            </button>
+                          )}
+                        </section>
+                        <section className="card">
+                          <h2>{tr[68]}</h2>
+                          {d.docs.map((v: any, i: number) => (
+                            <button
+                              disabled={i === d.docs.length - 1}
+                              key={i}
+                              onClick={() =>
+                                run("selectDoc", { id: String(i) })
+                              }
+                            >
+                              <FileText />
+                              {v.name}
+                            </button>
+                          ))}
+                          {doc &&
+                            ["summary", "deadlines", "actions", "study"].map(
+                              (intent, i) => (
+                                <button
+                                  className="soft"
+                                  disabled={!!file}
+                                  key={i}
+                                  onClick={() =>
+                                    run("agent", { text: tr[120 + i], intent })
+                                  }
+                                >
+                                  {tr[120 + i]}
+                                  <ArrowRight />
+                                </button>
+                              ),
+                            )}
+                        </section>
+                      </div>
+                    )}
+                  </>
+                )}
+                {(tab === 0 || tab === 8) && (
+                  <>
+                    <div className="stats">
+                      {stats.map(([k, n, I]: any) => (
+                        <div className="card" key={k}>
+                          <span>
+                            <I />
+                          </span>
+                          <div>
+                            <p>
+                              {tr[k]}
+                              {k === 32 && " · " + tr[0]}
+                            </p>
+                            <strong>{numbers(n)}</strong>{" "}
+                            {k === 35 ? "/100" : k === 83 ? tr[45] : ""}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="split">
+                      <section className="card">
+                        <div className="line">
+                          <h2 className="grow">{tab === 0 ? tr[0] : tr[28]}</h2>
+                          {icon(1, ArrowRight, () => go(1))}
+                        </div>
+                        {(tab === 0
+                          ? tasks.filter((t) => t.start.startsWith(today))
+                          : open
+                        ).map(row)}
+                        {!(tab === 0
+                          ? tasks.some((t) => t.start.startsWith(today))
+                          : open.length) && empty()}
+                        <div className="line">
+                          <b>
+                            {tr[105]} · {numbers(ratio)}%
+                          </b>
+                          <progress max={100} value={ratio} />
+                        </div>
+                      </section>
+                      <section className="card next">
+                        <small>
+                          <Zap />
+                          {tr[40]}
+                        </small>
+                        <h2>{a.next?.title || tr[87]}</h2>
+                        {a.next && (
+                          <button
+                            onClick={() =>
+                              run("speak", {
+                                text: fmt(a.next.start) + " · " + a.next.title,
+                              })
+                            }
+                          >
+                            <Volume2 />
+                            {tr[27]}
+                          </button>
+                        )}
+                        <p>
+                          {tr[33]} · {numbers(a.late)}　{tr[36]} ·{" "}
+                          {numbers(a.delays)}
+                        </p>
+                        <button
+                          className="primary"
+                          disabled={!!left}
+                          onClick={() => run("focus", { minutes: a.minutes })}
+                        >
+                          <Play />
+                          {tr[30]} ·{" "}
+                          {numbers(Math.min(a.next?.minutes || 25, a.minutes))}{" "}
+                          {tr[45]}
+                        </button>
+                        {a.late > 0 && (
+                          <button onClick={() => run("reschedule")}>
+                            <RotateCw />
+                            {tr[71]} · {numbers(a.late)}
+                          </button>
+                        )}
+                        <button onClick={() => run("report")}>
+                          <ChartNoAxesCombined />
+                          {tr[37]}
+                        </button>
+                        <label className="line">
+                          <input
+                            type="checkbox"
+                            checked={!!d.auto}
+                            onChange={() => run("auto")}
+                          />
+                          {tr[38]}
+                        </label>
+                        <p>
+                          {tr[39]} {d.autoAt && fmt(d.autoAt)}
+                        </p>
+                      </section>
+                    </div>
+                    <div className="split">
+                      {trend}
+                      <section className="card">
+                        <h2>{tr[106]}</h2>
+                        {open.length
+                          ? open
+                              .filter(
+                                (t) =>
+                                  t.end >=
+                                  new Date(time + 19800000)
+                                    .toISOString()
+                                    .slice(0, 19),
+                              )
+                              .slice(0, 4)
+                              .map((t) => (
+                                <button
+                                  key={t.id}
+                                  onClick={() => {
+                                    pick(t.start.slice(0, 10));
+                                    change(2);
+                                  }}
+                                >
+                                  {t.title} · {fmt(t.end)}
+                                </button>
+                              ))
+                          : empty()}
+                      </section>
+                    </div>
+                    {tab === 0 ? (
+                      <section className="card">
+                        <h2>{tr[97]}</h2>
+                        {events.length ? ops(events.slice(0, 3)) : empty(64)}
+                      </section>
+                    ) : (
+                      <div className="split">
+                        {sessions}
+                        <section className="card">
+                          <h2>
+                            {tr[35]} · {numbers(a.risk)}/100
+                          </h2>
+                          {[
+                            [33, a.late, 20],
+                            [36, a.delays, 10],
+                            [82, Math.max(0, open.length - 3), 5],
+                            [134, a.missed, 5],
+                            [133, a.short, 5],
+                            [132, +open.some((t) => t.urgent), 30],
+                          ].map(([k, n, w]) => (
+                            <div className="entry" key={k}>
+                              {tr[k]} {k === 82 ? " > 3" : ""} · {numbers(n)} ×{" "}
+                              {w}
+                            </div>
+                          ))}
+                          {last?.reply && <p>{receipt(last)}</p>}
+                        </section>
+                      </div>
+                    )}
+                  </>
+                )}
+                {tab === 1 && (
+                  <>
+                    <div className="line heading">
+                      <h1 className="grow">{tr[92]}</h1>
+                      {add()}
+                    </div>
+                    <div className="line filters">
+                      <input
+                        placeholder={tr[57]}
+                        value={taskQ}
+                        onChange={(e) => filter(e.target.value)}
+                      />
+                      <select
+                        aria-label={tr[46]}
+                        onChange={(e) => limit(+e.target.value)}
+                        value={priority}
+                      >
+                        {[0, 1, 2, 3].map((k) => (
+                          <option key={k} value={k}>
+                            {tr[46]} · {k || tr[110]}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={tr[109]}
+                        value={sort}
+                        onChange={(e) => order(+e.target.value)}
+                      >
+                        {[131, 46].map((k) => (
+                          <option key={k} value={k}>
+                            {tr[109]} · {tr[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="board">
+                      {[34, 107, 33, 32].map((k) => {
+                        const list = visible.filter((t) => status(t) === k);
+                        return (
+                          <section
+                            onDragOver={(e) => {
+                              if (k !== 33) e.preventDefault();
+                            }}
+                            onDrop={(e) => {
+                              const t = tasks.find(
+                                (t) =>
+                                  t.id === e.dataTransfer.getData("text/plain"),
+                              );
+                              if (!t || t.done || status(t) === k) return;
+                              if (k === 32) run("complete", { id: t.id });
+                              else if (status(t) === 33) editing(t);
+                              else
+                                run("progress", {
+                                  id: t.id,
+                                  custom: k === 107,
+                                });
+                            }}
+                            className={"lane s" + k}
+                            key={k}
+                          >
+                            <h2>
+                              {tr[k]} <em>{numbers(list.length)}</em>
+                            </h2>
+                            {list.length ? list.map(row) : empty(61)}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+                {tab === 2 && (
+                  <>
+                    <div className="line">
+                      {[111, 112, 113].map((k) => (
+                        <button
+                          className={cal === k ? "primary" : "soft"}
+                          key={k}
+                          onClick={() => view(k)}
+                        >
+                          {tr[k]}
+                        </button>
+                      ))}
+                    </div>
+                    <div className={cal === 111 ? "split" : "calendar"}>
+                      <section className="card">
+                        <div className="line">
+                          <h2 className="grow">
+                            {fmt(selected, { month: "long", year: "numeric" })}
+                          </h2>
+                          {icon(55, ChevronLeft, () => stepDate(-1))}
+                          <button onClick={() => pick(day(time))}>
+                            {tr[0]}
+                          </button>
+                          {icon(56, ChevronRight, () => stepDate(1))}
+                        </div>
+                        {cal === 111 && (
+                          <div className="days">
+                            {Array.from({ length: 7 }, (_, i) => (
+                              <p key={i}>
+                                {fmt(day(Date.UTC(2026, 0, 4 + i)), {
+                                  weekday: "short",
+                                })}
+                              </p>
+                            ))}
+                            {Array.from({ length: start }, (_, i) => (
+                              <span key={i} />
+                            ))}
+                            {Array.from({ length: count }, (_, i) => {
+                              const date =
+                                  selected.slice(0, 8) +
+                                  String(i + 1).padStart(2, "0"),
+                                n = tasks.filter((t) =>
+                                  t.start.startsWith(date),
+                                ).length;
+                              return (
+                                <button
+                                  key={date}
+                                  className={
+                                    date === selected
+                                      ? "chosen"
+                                      : date === day(time)
+                                        ? "today"
+                                        : ""
+                                  }
+                                  onClick={() => pick(date)}
+                                >
+                                  {numbers(i + 1)}
+                                  {!!n && <em>● {numbers(n)}</em>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <a href="/api/calendar">
+                          <Download />
+                          {tr[54]} ICS
+                        </a>
+                      </section>
+                      <div>
+                        {dates.map((date) => (
+                          <section className="card agenda" key={date}>
+                            <small>
+                              {fmt(date, {
+                                weekday: "long",
+                                day: "numeric",
+                                month: "long",
+                              })}{" "}
+                              · IST
+                            </small>
+                            {tasks
+                              .filter(
+                                (t) =>
+                                  t.start.startsWith(date) ||
+                                  t.end.startsWith(date),
+                              )
+                              .map(row)}
+                            {d.sessions
+                              .filter((v: any) => v.start.startsWith(date))
+                              .map((v: any, i: number) => (
+                                <p key={i}>
+                                  {tr[30]} · {fmt(v.start)} ·{" "}
+                                  {v.title === "Focus" ? tr[30] : v.title}
+                                </p>
+                              ))}
+                            {add(date)}
+                          </section>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {tab === 3 && (
+                  <>
+                    <div className="line heading">
+                      <h1 className="grow">{tr[58]}</h1>
+                      <label className="line">
+                        <input
+                          type="checkbox"
+                          checked={d.memory}
+                          onChange={() => run("memory")}
+                        />
+                        {tr[3]}
+                      </label>
+                      <button
+                        disabled={!d.history.length}
+                        onClick={() => run("forget")}
+                      >
+                        <Trash2 />
+                        {tr[59]}
+                      </button>
+                    </div>
+                    <div className="input">
+                      <Search />
+                      <input
+                        placeholder={tr[57]}
+                        value={search}
+                        onChange={(e) => find(e.target.value)}
+                      />
+                    </div>
+                    <section className="card entry">
+                      <h2>
+                        {tr[141]} · {languages[lang as keyof typeof languages]}
+                      </h2>
+                      <p>
+                        {tr[36]} · {numbers(a.delays)}　{tr[144]} ·{" "}
+                        {tasks.filter((t) => t.done && t.done <= t.end).length}
+                      </p>
+                      {tasks
+                        .filter((t) =>
+                          t.title.toLowerCase().includes(search.toLowerCase()),
+                        )
+                        .map((t) => (
+                          <div key={t.id} className="line entry">
+                            <b>{t.title}</b>
+                            {tr[status(t)]} · {t.minutes} {tr[45]}{" "}
+                            {t.done && t.done <= t.end && tr[144]}
+                          </div>
+                        ))}
+                    </section>
+                    <div className="history">
+                      {history.map((h: any) => (
+                        <section className="card" key={h.i}>
+                          <small>
+                            <History />
+                            {fmt(h.at)} · {method(h)}
+                          </small>
+                          <h2>{h.goal}</h2>
+                          <p className="reply">{receipt(h)}</p>
+                          <div className="line">
+                            <button
+                              onClick={() => {
+                                type(h.goal);
+                                change(5);
+                              }}
+                            >
+                              <RotateCw />
+                              {tr[60]}
+                            </button>
+                            {icon(50, Pencil, () => remember(h))}
+                            {icon(49, Trash2, () =>
+                              run("removeGoal", { id: String(h.i) }),
+                            )}
+                            <button
+                              onClick={() =>
+                                run("translate", { text: h.goal }).then(() =>
+                                  change(5),
+                                )
+                              }
+                            >
+                              {tr[24]}
+                            </button>
+                          </div>
+                        </section>
+                      ))}
+                    </div>
+                    {!history.length && empty(search ? 61 : 64)}
+                  </>
+                )}
+                {tab === 4 && (
+                  <section className="card">
+                    {events.length ? ops(events) : workflow || empty(64)}
+                  </section>
+                )}
+                {tab === 6 && (
+                  <div className="split">
+                    <section className="card studio">
+                      <small>
+                        <Timer />
+                        {tr[remaining ? 116 : 30]} · {tr[83]} {numbers(a.focus)}{" "}
+                        {tr[45]}
+                      </small>
+                      <h2>
+                        {left
+                          ? f.title === "Focus"
+                            ? tr[30]
+                            : f.title
+                          : remaining
+                            ? tr[116]
+                            : tr[30]}
+                      </h2>
+                      <div className="clock">
+                        {timer(left || remaining || duration * 60)}
+                      </div>
+                      {left ? (
+                        <div className="line">
+                          <button
+                            className="primary"
+                            onClick={() => run(f.paused ? "resume" : "pause")}
+                          >
+                            {tr[f.paused ? 117 : 116]}
+                          </button>
+                          <button onClick={() => run("stop")}>{tr[118]}</button>
+                        </div>
+                      ) : remaining ? (
+                        <div className="line">
+                          <button
+                            onClick={() => {
+                              if (pausedBreak) {
+                                rest(Date.now() + pausedBreak * 1000);
+                                hold(0);
+                              } else hold(remaining);
+                            }}
+                          >
+                            {tr[pausedBreak ? 117 : 116]}
+                          </button>
+                          <button
+                            onClick={() => {
+                              rest(0);
+                              hold(0);
+                            }}
+                          >
+                            {tr[118]}
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          {(breakEnd || (f && !f.ended)) && <p>{tr[32]} ✓</p>}
+                          <select
+                            aria-label={tr[138]}
+                            value={target}
+                            onChange={(e) => select(e.target.value)}
+                          >
+                            <option value="">{tr[30]}</option>
+                            {open.map((t) => (
+                              <option value={t.id} key={t.id}>
+                                {t.title}
+                              </option>
+                            ))}
+                          </select>
+                          <label>
+                            {tr[45]}
+                            <input
+                              type="number"
+                              min={5}
+                              max={180}
+                              value={duration}
+                              onChange={(e) => minutes(+e.target.value)}
+                            />
+                          </label>
+                          <div className="line">
+                            <button
+                              className="primary"
+                              disabled={
+                                duration < 5 ||
+                                duration > 180 ||
+                                !Number.isInteger(duration)
+                              }
+                              onClick={() =>
+                                run("focus", {
+                                  id: target,
+                                  custom: true,
+                                  minutes: duration,
+                                })
+                              }
+                            >
+                              <Play />
+                              {tr[30]}
+                            </button>
+                            {[5, 15].map((n, i) => (
+                              <button
+                                key={n}
+                                onClick={() => rest(Date.now() + 60000 * n)}
+                              >
+                                {tr[114 + i]} · {n}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </section>
+                    {sessions}
+                  </div>
+                )}
+                {tab === 9 && (
+                  <>
+                    {provider}
+                    <small>{tr[145]}</small>
+                    <div className="hub">
+                      {[
+                        "105B",
+                        "Token Factory",
+                        "Bulbul",
+                        "Translate",
+                        "Saaras",
+                        "Prism",
+                        "Vision",
+                        "Dictate",
+                        "Content Studio",
+                        "Voice Agents",
+                        "Cowork",
+                      ].map((k, i) => {
+                        const v = d.hub[k],
+                          emb = k === "Token Factory" ? d.hub.Embeddings : null,
+                          manual = i >= 9,
+                          I = [
+                            Brain,
+                            Layers3,
+                            AudioLines,
+                            Globe2,
+                            Mic,
+                            ListChecks,
+                            FileText,
+                            Mic,
+                            AudioLines,
+                            Bot,
+                            Activity,
+                          ][i];
+                        const ok =
+                          v?.success > 0 &&
+                          /^(2\d\d|completed|partially_completed)$/.test(
+                            v.status,
+                          );
+                        const label = manual
+                          ? labels[0]
+                          : v?.status === "processing"
+                            ? tr[18]
+                            : ok
+                              ? labels[1]
+                              : v
+                                ? labels[2]
+                                : d.provider !== "configured"
+                                  ? tr[79]
+                                  : labels[3];
+                        return (
+                          <section key={k} className="card">
+                            <div className="line">
+                              <I />
+                              <b className="grow">
+                                {
+                                  [
+                                    "Sarvam 105B",
+                                    "Token Factory",
+                                    "Bulbul",
+                                    "Mayura / Translate",
+                                    "Saaras",
+                                    "Sarvam Prism",
+                                    "Document AI",
+                                    "Dictate",
+                                    "Content Studio",
+                                    "Voice Agents",
+                                    "Cowork",
+                                  ][i]
+                                }
+                              </b>
+                            </div>
+                            <p>
+                              <span className={ok ? "ok" : v ? "bad" : ""}>
+                                {label}
+                              </span>{" "}
+                              {v &&
+                                (/^\d+$/.test(v.status)
+                                  ? "HTTP " + v.status
+                                  : v.status === "completed"
+                                    ? ""
+                                    : v.status)}
+                            </p>
+                            <h3>
+                              {
+                                tr[
+                                  [
+                                    70, 73, 27, 24, 21, 46, 94, 122, 123, 91,
+                                    37,
+                                  ][i]
+                                ]
+                              }
+                            </h3>
+                            <p>
+                              {tr[65]} · {numbers(v?.success || 0)}　{tr[126]} ·{" "}
+                              {numbers(v?.failed || 0)}
+                            </p>
+                            <p>
+                              {tr[142]} ·{" "}
+                              {v?.lastSuccess ? fmt(v.lastSuccess) : "—"}
+                            </p>
+                            <p>
+                              {tr[15]} ·{" "}
+                              {v?.languages
+                                ?.map(
+                                  (l: string) =>
+                                    languages[l as keyof typeof languages] || l,
+                                )
+                                .join(" · ") || "—"}
+                            </p>
+                            {emb && (
+                              <p>
+                                EmbeddingGemma 2 · {tr[65]} {emb.success} ·{" "}
+                                {tr[126]} {emb.failed || 0}
+                              </p>
+                            )}
+                            {manual ? (
+                              <p>
+                                {k === "Voice Agents"
+                                  ? "Karya Coach"
+                                  : "Cowork"}{" "}
+                                · HTTPS · SARVAM_CONNECTION_GUIDE.md
+                              </p>
+                            ) : k === "Content Studio" ? (
+                              <>
+                                <p>
+                                  {tr[27]} → {tr[15]} → {tr[127]}
+                                </p>
+                                {clip && !v?.job && (
+                                  <select
+                                    value={dubLang}
+                                    aria-label={tr[15]}
+                                    onChange={(e) => setDubLang(e.target.value)}
+                                  >
+                                    {Object.entries(languages).map(
+                                      ([code, name]) => (
+                                        <option
+                                          key={code}
+                                          value={code}
+                                          disabled={code === clip.lang}
+                                        >
+                                          {name}
+                                        </option>
+                                      ),
+                                    )}
+                                  </select>
+                                )}
+                                <button
+                                  className="soft"
+                                  disabled={
+                                    !v?.job && (!clip || clip.lang === dubLang)
+                                  }
+                                  onClick={() =>
+                                    work(async () => {
+                                      if (
+                                        !v?.job &&
+                                        !window.confirm(
+                                          "Content Studio · " + tr[145],
+                                        )
+                                      )
+                                        return;
+                                      const data = new FormData();
+                                      if (!v?.job) {
+                                        data.append("source", clip.lang);
+                                        data.append("target", dubLang);
+                                        data.append(
+                                          "file",
+                                          new Blob(
+                                            [
+                                              Uint8Array.from(
+                                                atob(clip.audio),
+                                                (c: string) => c.charCodeAt(0),
+                                              ),
+                                            ],
+                                            { type: "audio/wav" },
+                                          ),
+                                          "revision.wav",
+                                        );
+                                      }
+                                      const response = await api(
+                                        "studio",
+                                        data,
+                                      );
+                                      set(response);
+                                      if (response.audio)
+                                        await playVoice(response.audio);
+                                    })
+                                  }
+                                >
+                                  {v?.job ? tr[89] : tr[127]}
+                                </button>
+                                {!clip && !v?.job && (
+                                  <button onClick={() => change(5)}>
+                                    {tr[91]}
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              <button
+                                className="soft"
+                                onClick={() =>
+                                  work(async () => {
+                                    const state = await api("state");
+                                    set(state);
+                                    if (state.provider !== "configured")
+                                      throw Error(
+                                        state.provider === "invalid"
+                                          ? "128"
+                                          : "79",
+                                      );
+                                    if (k === "Saaras" || k === "Dictate") {
+                                      change(5);
+                                      await listen(k === "Dictate");
+                                      return;
+                                    }
+                                    const data = new FormData();
+                                    data.append("product", k);
+                                    set(await api("check", data));
+                                  })
+                                }
+                              >
+                                {tr[127]}
+                                {(k === "Saaras" || k === "Dictate") && <Mic />}
+                              </button>
+                            )}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+                {tab === 10 && (
+                  <div className="card settings">
+                    <h2>{d.name}</h2>
+                    <p>{tr[141]}</p>
+                    {tools}
+                    <button onClick={() => run("memory")}>
+                      {tr[3]} {d.memory ? "✓" : "–"}
+                    </button>
+                    <button onClick={() => run("auto")}>
+                      {tr[38]} {d.auto ? "✓" : "–"}
+                    </button>
+                    <button onClick={() => change(11)}>{tr[100]}</button>
+                    <button onClick={logOut}>{tr[13]}</button>
+                  </div>
+                )}
+                {tab === 11 && (
+                  <div className="card">
+                    <h2>KaryaFlow AI · PWA</h2>
+                    <p>{tr[129]}</p>
+                    {install && (
+                      <button
+                        className="primary"
+                        onClick={() => {
+                          install.prompt();
+                          prompt(undefined);
+                        }}
+                      >
+                        {tr[100]}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          {pending && (
+            <div className="overlay">
+              <section className="card">
+                <h2>{pending.op === "proposal" ? tr[148] : tr[52]}</h2>
+                {pending.op === "proposal" && (
+                  <p>
+                    {pending.source} · {pending.action}
+                  </p>
+                )}
+                <p>
+                  {pending.op === "forget"
+                    ? tr[58]
+                    : pending.op === "removeDoc"
+                      ? doc?.name
+                      : pending.label}
+                </p>
+                <div className="line">
+                  <button onClick={() => run("cancel")}>
+                    {tr[pending.op === "proposal" ? 48 : 53]}
+                  </button>
+                  <button
+                    className="primary"
+                    onClick={() => run("approve", { id: pending.nonce })}
+                  >
+                    {tr[pending.op === "proposal" ? 148 : 49]}
+                  </button>
+                </div>
+              </section>
+            </div>
+          )}
+          {(edit || memo) && (
+            <div className="overlay">
+              <form
+                className="card auth"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const v = Object.fromEntries(new FormData(e.currentTarget));
+                  if (
+                    !String(v.text).trim() ||
+                    !e.currentTarget.checkValidity()
+                  )
+                    return error(76);
+                  if (memo)
+                    run("editGoal", { text: v.text, id: String(memo.i) });
+                  else
+                    run(edit.id ? "edit" : "add", {
+                      ...v,
+                      id: edit.id || "",
+                      parent: edit.parent || "",
+                      start: v.start || null,
+                    });
+                }}
+              >
+                <h2>{tr[memo || edit?.id ? 50 : 29]}</h2>
+                <label>
+                  {tr[84]}
+                  <input
+                    name="text"
+                    autoFocus
+                    required
+                    maxLength={memo ? 2500 : 240}
+                    defaultValue={memo?.goal || edit?.title}
+                  />
+                </label>
+                {edit && (
+                  <>
+                    <label>
+                      {tr[43]} · IST ({tr[44]})
+                      <input
+                        type="datetime-local"
+                        name="start"
+                        defaultValue={edit.start?.slice(0, 16)}
+                      />
+                    </label>
+                    <label>
+                      {tr[45]}
+                      <input
+                        name="minutes"
+                        type="number"
+                        min="5"
+                        max="180"
+                        required
+                        defaultValue={edit.minutes || 25}
+                      />
+                    </label>
+                    <label>
+                      {tr[46]} · 1 → 3
+                      <input
+                        name="priority"
+                        required
+                        type="number"
+                        min="1"
+                        max="3"
+                        defaultValue={edit.priority || 2}
+                      />
+                    </label>
+                  </>
+                )}
+                {warning}
+                <button className="primary">{tr[47]}</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    editing(undefined);
+                    remember(undefined);
+                    error(0);
+                  }}
+                >
+                  {tr[48]}
+                </button>
+              </form>
+            </div>
+          )}
+        </fieldset>
+      </main>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
+if ("serviceWorker" in navigator && location.port !== "5173")
+  navigator.serviceWorker.register("/sw.js");

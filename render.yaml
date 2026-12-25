@@ -1,0 +1,13 @@
+﻿services:
+  - type: web
+    name: karyaflow
+    runtime: docker
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SECURE_COOKIE
+        value: "1"

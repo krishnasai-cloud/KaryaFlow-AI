@@ -1,0 +1,8 @@
+﻿.env*
+*.db*
+runtime/
+.venv/
+.git/
+assets/
+*.py
+*.log
