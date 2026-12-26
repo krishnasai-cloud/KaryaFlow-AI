@@ -1,4 +1,9 @@
-﻿.env*
+.env*
+qa-*
+.vscode/
+*.pem
+*.key
+*.sqlite*
 *.db*
 runtime/
 .venv/

@@ -2,6 +2,7 @@
 !requirements.txt
 !engine.py
 !core.py
+!deployment.py
 !products.py
 !package.json
 !package-lock.json

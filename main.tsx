@@ -344,26 +344,28 @@ function App() {
   }, []);
   useEffect(() => {
     if (!d || busy) return;
+    let active = true;
     const id = setInterval(
       () =>
-        api("state")
+        !document.hidden && navigator.onLine && api("state")
           .then((v) => {
+            if (!active) return;
             if (!v) location.reload();
             else set(v);
           })
           .catch(() => {}),
       30000,
     );
-    return () => clearInterval(id);
+    return () => { active = false; clearInterval(id); };
   }, [busy, d]);
   useEffect(() => {
     if (!busy) return;
     const id = setInterval(
       () =>
-        api("stage")
+        !document.hidden && navigator.onLine && api("stage")
           .then((v) => setStage(v.stage))
           .catch(() => {}),
-      550,
+      1200,
     );
     return () => {
       clearInterval(id);
@@ -2091,7 +2093,7 @@ function App() {
                                 {k === "Voice Agents"
                                   ? "Karya Coach"
                                   : "Cowork"}{" "}
-                                · HTTPS · SARVAM_CONNECTION_GUIDE.md
+                                · HTTPS · README.md
                               </p>
                             ) : k === "Content Studio" ? (
                               <>

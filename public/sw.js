@@ -1,4 +1,5 @@
-﻿const cache = "karya-v1";
+﻿const cache = "karya-v2";
+self.addEventListener("activate", (e) => e.waitUntil(caches.delete("karya-v1")));
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches.open(cache).then(async (c) => {
@@ -27,7 +28,13 @@ self.addEventListener("fetch", (e) => {
   )
     return;
   e.respondWith(
-    fetch(e.request)
+    (async () => {
+      const c = await caches.open(cache);
+      if (u.pathname.startsWith("/assets/")) {
+        const hit = await c.match(e.request);
+        if (hit) return hit;
+      }
+      return fetch(e.request)
       .then((r) => {
         if (r.ok) {
           const copy = r.clone();
@@ -35,6 +42,7 @@ self.addEventListener("fetch", (e) => {
         }
         return r;
       })
-      .catch(() => caches.match(e.request)),
+      .catch(() => c.match(e.request));
+    })(),
   );
 });

@@ -1,13 +1,31 @@
-﻿services:
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
   - type: web
     name: karyaflow
     runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     healthCheckPath: /api/health
-    autoDeployTrigger: off
+    autoDeployTrigger: "off"
     envVars:
       - key: SARVAM_API_KEY
         sync: false
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: karyaflow-db
+          property: connectionString
       - key: SECURE_COOKIE
         value: "1"
+      - key: KARYA_ENV
+        value: production
+
+databases:
+  - name: karyaflow-db
+    plan: free
+    region: singapore
+    databaseName: karyaflow
+    user: karyaflow
+    postgresMajorVersion: "17"
+    ipAllowList: []

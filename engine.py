@@ -208,6 +208,8 @@ def remember(s):
         method=s["method"],
         decision=s.get("decision", {}),
         improvement=s.get("improvement", ""),
+        recommended_minutes=s["analysis"]["minutes"],
+        risk=s["analysis"]["risk"],
         matches=sum("similarity" in m for m in s.get("related", [])),
         reply=s["reply"],
         source=s.get("source", ""),
@@ -269,6 +271,8 @@ def run(req: Request, payload: str = Form(), file: UploadFile | None = File(None
         return view(u)
     if u.name in running:
         raise HTTPException(409, "Operation already running")
+    if x.op in ("agent", "speak", "upload") or (x.op == "approve" and (u.state.get("pending") or {}).get("action") == "study"):
+        provider_budget(u)
     if x.op == "speak":
         r = call(
             u.state,
@@ -344,6 +348,7 @@ def studio_route(
     u = account(req)
     raw = None
     if file:
+        provider_budget(u)
         if u.state["hub"].get("Content Studio", {}).get("job"):
             raise HTTPException(409, "Job running")
         raw = file.file.read(5000001)
@@ -364,6 +369,7 @@ def studio_route(
 @app.post("/api/dictate")
 def dictate(req: Request, file: UploadFile):
     u = account(req)
+    provider_budget(u)
     raw = file.file.read(5000001)
     if len(raw) > 5000000 or not raw.startswith(b"RIFF") or raw[8:12] != b"WAVE":
         raise HTTPException(422, "Use WAV audio")
@@ -396,8 +402,10 @@ def dictate(req: Request, file: UploadFile):
 @app.post("/api/listen")
 def listen(req: Request, file: UploadFile):
     u = account(req)
+    provider_budget(u)
     raw = file.file.read(5000001)
-    if not file.content_type.startswith("audio/") or len(raw) > 5000000:
+    if (not (file.content_type or "").startswith("audio/") or len(raw) > 5000000
+            or raw[:4] != b"RIFF" or raw[8:12] != b"WAVE"):
         raise HTTPException(422, "Use short audio")
     r = call(
         u.state,
@@ -419,6 +427,7 @@ def check(req: Request, product: str = Form()):
     d = u.state
     if availability() != "configured":
         return view(u)
+    provider_budget(u)
     if product == "Prism":
         from products import decisions
 
@@ -544,5 +553,7 @@ from products import install_bridge
 
 install_bridge(app)
 app.state.sweep = sweep
-if os.path.isdir("dist"):
-    app.mount("/", StaticFiles(directory="dist", html=True))
+from deployment import DIST
+
+if DIST.is_dir():
+    app.mount("/", StaticFiles(directory=DIST, html=True))

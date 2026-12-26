@@ -49,7 +49,10 @@ class PlanningTests(unittest.TestCase):
             analysis={"minutes": 25},
         )
         s["trace"] = []
-        moved = schedule(s)["slots"]
+        s["d"]["tasks"].append(task | dict(id="expired", deadline=old[:10]))
+        result = schedule(s)
+        self.assertIn("Deadline conflicts · 1", result["trace"])
+        moved = result["slots"]
         self.assertEqual([t["id"] for t in moved], ["urgent", "low"])
         self.assertEqual(moved[0]["deadline"], deadline)
         self.assertEqual(moved[0]["minutes"], 10)

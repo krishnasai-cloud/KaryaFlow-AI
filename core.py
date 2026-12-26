@@ -7,7 +7,6 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import (
-    create_engine,
     MetaData,
     Table,
     Column,
@@ -22,7 +21,10 @@ from argon2.exceptions import VerificationError
 from langgraph.graph import StateGraph, START, END
 from icalendar import Calendar, Event
 
-load_dotenv()
+from deployment import ROOT, HOSTED, database
+
+if not HOSTED:
+    load_dotenv(ROOT / ".env")
 import asyncio
 from contextlib import asynccontextmanager
 
@@ -45,11 +47,7 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-db = create_engine(
-    os.getenv("DATABASE_URL", "sqlite:///flow.db").replace(
-        "postgresql://", "postgresql+psycopg://"
-    )
-)
+db = database()
 meta = MetaData()
 users = Table(
     "accounts",
@@ -81,7 +79,8 @@ languages = "en te hi ta kn ml bn mr gu pa od".split()
 @app.middleware("http")
 async def guard(req: Request, call_next):
     if req.method == "POST":
-        if int(req.headers.get("content-length", "99999999")) > 5500000:
+        length = req.headers.get("content-length", "99999999")
+        if not length.isdecimal() or len(length)>9 or int(length) > 5500000:
             return Response(status_code=413)
         if req.headers.get("x-flow") != "1":
             return Response(status_code=403)
@@ -92,7 +91,12 @@ async def guard(req: Request, call_next):
         if limits[key] > (8 if req.url.path == "/api/auth" else 25):
             return Response(status_code=429)
     res = await call_next(req)
+    if req.url.path.startswith("/api/"):
+        res.headers["Cache-Control"] = "no-store"
     res.headers["X-Content-Type-Options"] = "nosniff"
+    res.headers["Referrer-Policy"]="same-origin"
+    if HOSTED:
+        res.headers["Strict-Transport-Security"]="max-age=31536000"
     res.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' data: blob:; frame-ancestors 'none'; object-src 'none'"
     )
@@ -156,9 +160,20 @@ def auth(x: Login, response: Response):
         max_age=86400,
         httponly=True,
         samesite="strict",
-        secure=os.getenv("SECURE_COOKIE") == "1",
+        secure=HOSTED or os.getenv("SECURE_COOKIE") == "1",
     )
     return True
+
+
+def provider_budget(u):
+    """Bound hosted provider-triggering actions across routes and client IPs."""
+    if not HOSTED:
+        return
+    key = ("provider", u.name, int(time.time() // 3600))
+    with budget_lock:
+        if limits.get(key, 0) >= 60:
+            raise HTTPException(429, "Hourly account limit")
+        limits[key] = limits.get(key, 0) + 1
 
 
 def account(req):
@@ -215,13 +230,14 @@ from threading import Lock
 
 marker = Path("sarvam-rejected.log")
 key_lock = Lock()
+budget_lock = Lock()
 
 
 def credential_version():
     return str(Path(".env").stat().st_mtime_ns) if Path(".env").is_file() else ""
 
 
-version = credential_version()
+version = "" if HOSTED else credential_version()
 managed = bool(
     version
     and dotenv_values(".env").get("SARVAM_API_KEY") == os.getenv("SARVAM_API_KEY")
@@ -417,8 +433,8 @@ def unpack(raw):
 
 def extract(file, d):
     raw = file.file.read(5000001)
-    ext = file.filename.lower().split(".")[-1]
-    if len(raw) > 5000000 or ext not in ("pdf", "txt", "docx", "png", "jpg", "jpeg"):
+    ext = (file.filename or "").lower().split(".")[-1]
+    if not raw or len(raw) > 5000000 or ext not in ("pdf", "txt", "docx", "png", "jpg", "jpeg"):
         raise HTTPException(422, "Use PDF, TXT, DOCX, PNG or JPEG up to 5 MB")
     try:
         if ext in ("png", "jpg", "jpeg"):
@@ -544,6 +560,15 @@ def stats(d):
         if pending
         else 0
     )
+    # Rank work that can start now before future appointments.
+    current = now()
+    soon = (current + timedelta(hours=6)).isoformat()
+    def urgency(t):
+        return (t.get("deadline") or "9999-12-31") + "T" + (t.get("deadline_time") or "23:59")
+    ready = [t for t in pending if t["start"] <= (current + timedelta(minutes=1)).isoformat()]
+    candidate = min(ready, key=lambda t: (urgency(t), -t["priority"], -t["delays"], t["start"])) if ready else next(iter(pending), None)
+    if any(current.isoformat()[:16] <= urgency(t) <= soon[:16] for t in pending):
+        risk = min(100, risk + 15)
     today = stamp()[:10]
     return dict(
         risk=risk,
@@ -551,9 +576,9 @@ def stats(d):
         delays=delays,
         missed=missed,
         short=short,
-        next=pending[0] if pending else None,
+        next=candidate,
         minutes=10
-        if risk >= 30
+        if risk >= 30 or short >= 2 or (candidate and candidate["delays"] >= 2)
         else 20
         if len(finished) >= 3 and early * 2 < len(finished)
         else 25,
@@ -674,6 +699,8 @@ def document(s):
     if s.get("file"):
         extract(s["file"], d)
     if s["x"].op == "upload":
+        if not s.get("file"):
+            raise HTTPException(422, "Document required")
         return dict(d=d, trace=s["trace"] + ["Document · " + d["docs"][-1]["source"]])
     if not d["docs"] or s["x"].op != "agent":
         return dict(trace=s["trace"] + ["Document · skipped"])
@@ -732,6 +759,12 @@ For document_operation summary, actions, deadlines, question use answer. For stu
 For drafts and answers provide content in text, steps empty. Never output markdown fences."""
 
 
+def exam_tomorrow(goal):
+    return any(a in goal and b in goal for a, b in (
+        ("exam", "tomorrow"), ("పరీక్ష", "రేపు"), ("परीक्षा", "कल")
+    ))
+
+
 def validate_plan(raw, x, current):
     plan = Plan.model_validate_json(raw, strict=True)
     if plan.deadline_time and not plan.deadline:
@@ -746,8 +779,8 @@ def validate_plan(raw, x, current):
     elif plan.steps or (plan.action in ("draft", "answer") and not plan.text):
         raise ValueError("Unexpected steps or empty answer")
     goal = x.text.casefold()
-    exam = ("exam" in goal and "tomorrow" in goal) or ("పరీక్ష" in goal and "రేపు" in goal)
-    if exam and (plan.action == "schedule" or "plan" in goal or "ప్లాన్" in goal):
+    exam = exam_tomorrow(goal)
+    if exam and (plan.action == "schedule" or "plan" in goal or "ప్లాన్" in goal or "योजना" in goal):
         if plan.action != "schedule" or len(plan.steps) < 2:
             raise ValueError("Incomplete study plan")
         plan.deadline = current.date() + timedelta(days=1)
@@ -902,6 +935,7 @@ def schedule(s):
     moves.sort(
         key=lambda t: (
             t.get("deadline") or "9999-12-31",
+            t.get("deadline_time") or "23:59",
             -t["priority"],
             -t["delays"],
             t["start"],
@@ -1001,7 +1035,8 @@ def schedule(s):
                 tzinfo=IST
             )
         ):
-            raise HTTPException(409, "No available slot before the deadline")
+            # Keep expired blocks intact. They must not block independent work.
+            continue
         slots.append(
             dict(
                 deadline=deadline,
@@ -1022,7 +1057,12 @@ def schedule(s):
             )
         )
         cursor = end + timedelta(minutes=5)
-    return dict(slots=slots, trace=s["trace"] + ["Scheduling"])
+    if moves and not slots:
+        raise HTTPException(409, "No available slot before the deadline")
+    trace = s["trace"] + ["Scheduling"]
+    if moves and len(slots) < len(moves):
+        trace.append(f"Deadline conflicts · {len(moves) - len(slots)}")
+    return dict(slots=slots, trace=trace)
 
 
 # Exam vocabulary and localized action titles for limited-connectivity use
@@ -1084,7 +1124,11 @@ def local_plan(s):
         if lines:
             titles = [titles[0] + " · " + v for v in lines[:3]] + titles[1:]
         return Plan(
-            action="schedule", urgent=True, steps=[Step(title=t) for t in titles]
+            action="schedule", urgent=True,
+            deadline=now().date() + timedelta(days=1) if exam_tomorrow(q) else None,
+            steps=[Step(title=t, priority=3 if i == 0 else 2,
+                        minutes=min(10, s["analysis"]["minutes"]))
+                   for i, t in enumerate(dict.fromkeys(titles))][:6]
         )
     if "deadline" in q and lines:
         hits = [

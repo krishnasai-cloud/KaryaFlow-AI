@@ -1,19 +1,20 @@
-FROM node:26-slim AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
+FROM node:26-bookworm-slim AS frontend
+WORKDIR /build
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --no-audit --no-fund
 COPY index.html main.tsx locale.ts style.css vite.config.ts ./
-COPY public public
-RUN npm run build
-FROM python:3.14-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && useradd -m flow && chown flow /app
-COPY core.py engine.py products.py ./
-COPY --from=build /app/dist dist
-USER flow
-ENV SECURE_COOKIE=1 PORT=8000
-EXPOSE 8000
-HEALTHCHECK CMD python -c "import os,urllib.request;urllib.request.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/api/health')"
-CMD ["sh","-c","exec uvicorn engine:app --host 0.0.0.0 --port ${PORT:-8000}"]
+COPY public/ ./public/
+RUN npm run build && test -s dist/index.html
 
+FROM python:3.14-slim-bookworm
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 KARYA_ENV=production SECURE_COOKIE=1
+COPY requirements.txt ./
+RUN python -m pip install --no-cache-dir -r requirements.txt && python -m pip check \
+    && useradd --create-home --uid 10001 flow
+COPY deployment.py core.py engine.py products.py ./
+COPY --from=frontend /build/dist ./dist
+USER flow
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=6s --start-period=45s --retries=3 CMD ["python", "-c", "from deployment import port; import urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{port()}/api/health',timeout=4).close()"]
+CMD ["python", "deployment.py"]

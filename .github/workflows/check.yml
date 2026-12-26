@@ -18,3 +18,16 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx tsc --noEmit --jsx react-jsx --target es2022 --moduleResolution bundler --module esnext --skipLibCheck --types vite/client main.tsx
+      - name: Build and smoke-test container without provider credentials
+        run: |
+          docker build -t karyaflow:ci .
+          docker run -d --name flow --network none -e KARYA_ENV=test -e DATABASE_URL=sqlite:////tmp/flow.db -e PORT=15001 karyaflow:ci
+          trap 'docker rm -f flow' EXIT
+          for attempt in {1..45}; do
+            if docker exec flow python -c "import urllib.request as u; assert all(u.urlopen('http://127.0.0.1:15001'+path,timeout=3).status == 200 for path in ('/api/health','/'))" 2>/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs flow
+          exit 1

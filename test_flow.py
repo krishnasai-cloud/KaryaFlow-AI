@@ -27,6 +27,51 @@ class Flow(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
 
+    def test_hindi_and_telugu_syllabus(self):
+        for lang, goal, topic in [
+            ("hi", "कल मेरी परीक्षा है। पढ़ाई की योजना बनाओ।", "गणित"),
+            ("te", "రేపు పరీక్ష ఉంది. ప్లాన్ తయారు చేయి.", "గణితం"),
+        ]:
+            with self.subTest(lang=lang):
+                r = self.c.post("/api/run",
+                    data={"payload":json.dumps(dict(op="agent",lang=lang,text=goal))},
+                    files={"file":("topics.txt", (topic + "\n" + topic).encode())})
+                self.assertEqual(r.status_code, 200, r.text)
+                d = r.json()
+                tasks = [t for t in d["tasks"] if t["id"] in d["last"]["ids"]]
+                self.assertIn(topic, tasks[0]["title"])
+                self.assertEqual(tasks[0]["priority"], 3)
+                self.assertEqual(len({t["title"] for t in tasks}), len(tasks))
+                self.assertEqual(tasks[0]["deadline"], (now().date()+timedelta(days=1)).isoformat())
+                self.assertEqual(d["last"]["recommended_minutes"], 10)
+                self.assertFalse(any(t["done"] for t in tasks))
+        d = self.act("focus", minutes=10, lang="te")
+        self.assertTrue(d["sessions"])
+        self.assertFalse(any(t["done"] for t in d["tasks"]))
+
+    def test_isolated_uploads(self):
+        self.act("add", text="Private")
+        for files in (None, {"file": ("empty.txt", b"")}, {"file": ("wrong.png", b"text")}):
+            r = self.c.post("/api/run",data={"payload":json.dumps(dict(op="upload"))},files=files)
+            self.assertEqual(r.status_code,422)
+        self.login()
+        self.assertFalse(self.c.get("/api/state").json()["tasks"])
+
+    def test_usage_and_audio(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        with patch("core.HOSTED", True):
+            owner = SimpleNamespace(name="one")
+            for _ in range(60):
+                provider_budget(owner)
+            with self.assertRaises(HTTPException) as exc:
+                provider_budget(owner)
+            self.assertEqual(exc.exception.status_code, 429)
+            provider_budget(SimpleNamespace(name="two"))
+        self.assertEqual(self.c.get("/api/state").headers["cache-control"], "no-store")
+        bad = self.c.post("/api/listen", files={"file": ("x.wav", b"bad", "audio/wav")})
+        self.assertEqual(bad.status_code, 422)
+
     def test_voice_bridge(self):
         self.check_connector("voice", "KARYA_VOICE")
 
