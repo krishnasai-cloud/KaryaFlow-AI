@@ -1,102 +1,248 @@
-# KaryaFlow AI
-<img src="assets/logo.png" width="100" alt="KaryaFlow AI">
+<div align="center">
+  <img src="assets/logo.png" width="112" alt="KaryaFlow AI logo" />
+  <h1>KaryaFlow AI</h1>
+  <p><strong>From intention to action.</strong></p>
+  <p>A multilingual agentic productivity workspace for turning everyday goals into manageable, verifiable actions.</p>
+  <p><a href="https://karyaflow-589u.onrender.com"><strong>Open the app</strong></a> · <a href="#quick-start">Get started</a> · <a href="HACKATHON_EVIDENCE.md">Verification evidence</a> · <a href="BUILD_STATUS.md">Build status</a></p>
+  <p><strong>Sarvam Year-End Hackathon 2026 · Resolution 05 — Stop Procrastinating</strong></p>
+</div>
 
-**From intention to action.** Resolution 05 · Stop Procrastinating
+---
 
-Students often lose time deciding what to study first and rebuilding missed schedules. KaryaFlow turns goals into scheduled work while leaving completion under user control.
+> **Day 3 release candidate — 27 December 2026.** Source code is published on GitHub. The existing Render service was last verified on the Day 2 commit; redeploy the reviewed Day 3 code and verify the hosted user journey before claiming the new release is live.
 
-**Stack** · React, TypeScript, Vite, FastAPI, LangGraph, SQLAlchemy, PostgreSQL or local SQLite, Sarvam APIs and a PWA service worker.
+| Automated tests | Language interfaces | Sarvam product categories | Persistence |
+| :---: | :---: | :---: | :---: |
+| **23 passing locally** | **11 checked in browser** | **9 with live success evidence** | **Local PostgreSQL restart verified** |
 
-A student who has barely started can attach a syllabus and ask for a plan in Telugu. KaryaFlow reserves time, starts a timer on request, records explicit completions and can move missed work. Calendar blocks are internal. Email is draft only.
+## The problem
 
-![Desktop demonstration](assets/desktop.png)
-[Mobile demonstration](assets/mobile.png)
+Procrastination is often not a lack of goals. It is difficulty deciding where to start, estimating effort, resolving competing deadlines and recovering after a missed plan. A static to-do list leaves those decisions to the user; a chat response does not necessarily create any lasting action.
 
-## Day 3 · Resolution 05
+KaryaFlow AI addresses the hackathon challenge to build an agent that gets everyday tasks done for users. It helps students, job seekers, professionals and people managing daily responsibilities turn natural-language intentions into saved tasks, schedules, focused work and reviewable digital outputs.
 
-Students, job seekers and professionals can describe a goal, review saved time blocks, start a focus timer and explicitly record completion. The four-screen introduction can be replayed in Settings. Quick prompts use the chosen interface language. A recording's detected language never silently overrides it.
+## What KaryaFlow does
 
-Try “I have an interview tomorrow, an assignment due Friday, and I need to email my professor.” The local English planner handles that combination, schedules individual deadlines and supplies an editable-by-copy draft with placeholders. It cannot send mail. Open Calendar for an ICS export. In Documents choose Action items, review the extracted lines and confirm individual additions. The AI can make mistakes. Check titles and dates before relying on them.
+| Capability | How it helps |
+|---|---|
+| **Goal understanding** | Accepts natural-language, voice and document-assisted requests; separates supported intents and multiple goals. |
+| **Procrastination intelligence** | Uses overdue work, urgency, postponements and focus history to explain delay risk and suggest a manageable next action. |
+| **Adaptive planning** | Generates specific steps, priorities and independent deadlines for supported multi-goal scenarios, then reserves non-overlapping blocks. |
+| **Agent execution** | Saves schedules, edits and reschedules tasks, provides focus timers, generates email drafts and exports calendar events. |
+| **Document intelligence** | Extracts text, deadlines and actions from supported documents; lets users review suggested tasks before adding them. |
+| **Personal memory** | Retains relevant goal history when enabled; excludes unrelated recent goals if semantic retrieval fails. |
+| **Multilingual workspace** | Supports English and ten Indian language interfaces, language-aware quick actions, translation, speech input and read-aloud features. |
+| **Installable PWA** | Responsive workspace with light/dark themes, startup feedback, a four-screen introduction and offline app-shell recovery. |
 
-The existing LangGraph workflow validates plans before execution, verifies resulting slots and stores per-user activity. General planning uses Sarvam when enabled. Local rules cover selected intents and provide limited multilingual support. Request IDs suppress repeated submissions with the same ID. Submitting the same text as a fresh request can create another plan. When semantic lookup fails, unrelated recent goals are excluded. Risk includes five points per open block of at least 45 minutes, capped at 15 additional points. It is a scheduling heuristic.
+The agent owns supported **workspace actions**, not the completion of real-world work. Email is draft-only, calendar blocks are internal with ICS export, and the user explicitly records task completion. External or destructive actions must not be claimed as successful without verification and approval where needed.
 
-### Existing Render service
+## Day 3 highlights
 
-Use the current Docker web service and its existing PostgreSQL database. Do not apply the historical Northflank guide or create another Blueprint. Verify the connected branch and auto-deploy setting before publishing any changes. Keep DATABASE_URL and SARVAM_API_KEY private, KARYA_ENV=production and SECURE_COOKIE=1. Keep one instance and the Dockerfile start command. deployment.py runs engine:app on 0.0.0.0 using PORT (local default 8000).
+- Branded startup splash with initialization feedback and a retry option.
+- First-visit, four-screen onboarding in all eleven interface languages; replay available in Settings.
+- General-purpose quick actions instead of a hardcoded Telugu exam shortcut.
+- Improved mixed-goal planning, deadline extraction, scheduling and separate email intent handling.
+- Language preservation when speaking or entering Telugu text.
+- Relevant memory filtering and a review-and-add flow for document actions.
+- Four additional automated regression tests, bringing the documented local suite to 23 passing cases.
 
-After approval, select the reviewed commit in [Render Manual Deploy](https://render.com/docs/deploys). Confirm /api/health returns HTTP 200 with ready true, then check the HTTPS session, a test task after reload and the integration panel. The [free service can sleep](https://render.com/docs/free), so missed-work recovery cannot run continuously. The splash appears only once the frontend can load. Use the retry button if session initialization fails.
+## Product preview
 
-See [Day 3 verification](HACKATHON_EVIDENCE.md) for live checks and limitations.
+![KaryaFlow AI desktop workspace](assets/desktop.png)
 
-## Workspace guide
+<table><tr><td align="center" width="50%"><strong>Mobile workspace</strong><br/><img src="assets/mobile.png" width="260" alt="Mobile KaryaFlow workspace"/></td><td align="center" width="50%"><strong>Sign in</strong><br/><img src="assets/signin.png" width="460" alt="KaryaFlow sign-in screen"/></td></tr></table>
 
-The light-first layout uses locally hosted Inter, a collapsible sidebar, mobile navigation and a saved theme. Overview combines daily progress, upcoming work, a real seven-day completion chart and activity. AI Assistant keeps a searchable goal history in Memory Explorer. My Tasks supports parent tasks, priorities, filtering, sorting and status changes. Dragging to Completed records completion. Overdue is computed from the scheduled end. Edit the time to move an overdue task forward.
+The screenshots are from the repository’s local demonstration and verification workflow. They do not independently establish hosted Day 3 behavior or live provider success.
 
-Calendar provides a monthly picker, a week of daily agendas and a single-day agenda. Focus Studio stores custom timers, pauses and resumes on the server. Breaks use the current browser session. Starting a timer never completes a task. Document Intelligence previews extracted text and provides local excerpt, keyword, date and study-plan tools. Analytics explains the local risk calculation. Agent Activity displays recent executions, timings and approval outcomes. Sarvam Integrations provides user-triggered checks. Install App uses the browser prompt when available.
+## A practical example
 
-[Sign-in screenshot](assets/signin.png) · [Build status](BUILD_STATUS.md) · [Verification and demo](HACKATHON_EVIDENCE.md)
+> I have an interview tomorrow, an assignment due Friday, and I need to email my professor.
 
-## Start on Windows
-Use Python 3.14 and Node 26. From the project root in PowerShell, skip environment creation and installs if using the prepared runtime.
+1. The agent separates interview, assignment and email intents.
+2. It produces specific tasks with independent deadlines and schedules conflict-free blocks.
+3. It generates a reviewable email draft with placeholders rather than sending it.
+4. The user chooses a task, starts a focus timer and records completion.
+5. The agent verifies the saved state, identifies overdue work and records relevant history.
+
+This mixed English scenario passed the documented local regression test: five actionable tasks, independent deadlines, no overlapping time blocks and a professor email draft. General multi-goal planning uses Sarvam when available; deterministic offline support covers selected intents.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["React + TypeScript PWA"] --> API["FastAPI"]
+  API --> A["Supervisor"] --> B["Documents"] --> C["Delay detection"] --> D["Planning"] --> E["Scheduling"] --> F["Execution"] --> G["Verification"] --> H["Memory"]
+  D <--> S["Sarvam AI"]
+  H --> DB[("SQLAlchemy / PostgreSQL or SQLite")]
+  DB --> A
+  T["Opt-in schedule sweep"] --> A
+```
+
+The eight LangGraph nodes live in `core.py` and `engine.py`. Provider plans are constrained and validated with Pydantic. Local tools perform writes, and verification checks the resulting state. Per-user workspace revisions use optimistic concurrency and transaction read-back. Request IDs suppress replays with the same ID; submitting the same text as a fresh request can create a new plan. Runs resume from saved workspace state, not from a partially completed graph node.
+
+**Technology stack:** React, TypeScript, Vite, FastAPI, Python, LangGraph, SQLAlchemy, PostgreSQL / SQLite, Sarvam APIs, service worker / PWA, Docker and Render.
+
+### Procrastination Intelligence Engine
+
+The engine combines overdue blocks, open postponements, deadline urgency, open workload, recent late completions, early timer stops and long tasks into a bounded 0–100 scheduling heuristic. It recommends shorter focus sessions when delay risk is high, ranks ready tasks by deadline, priority and delays, and avoids endlessly moving expired or repeatedly delayed tasks. This is not a clinical assessment; review generated schedules and deadlines.
+
+## Sarvam AI integrations
+
+The table records Day 3 **isolated live provider checks** from [HACKATHON_EVIDENCE.md](HACKATHON_EVIDENCE.md), not fabricated integration counters or a guarantee of availability in every account.
+
+| Product | Application use | Day 3 evidence |
+|---|---|---|
+| Sarvam 105B | Intent and structured planning | Successful rerun; intermittent structured-output failures remain |
+| Token Factory | Plan evaluation | Successful evaluation request |
+| Sarvam Prism | Priority decisions | Successful decision request |
+| Saaras | Voice transcription | Three successful transcriptions |
+| Bulbul | Speech generation / read aloud | Three successful audio requests |
+| Dictate | Structured notes | Three successful requests with isolated test data |
+| Mayura / Sarvam Translate | Multilingual translation | Ten successful translation requests; Mayura not separately tested |
+| Document AI | Vision / document extraction | Completed test Vision job |
+| Content Studio | Dubbing | Completed test dubbing job; no human quality rating |
+| Voice Agents | Optional approval bridge | Local bridge only; external workspace verification pending |
+| Cowork | Optional approval bridge | Local bridge only; external connector verification pending |
+
+Nine product categories have observed live successes, including overlapping model infrastructure. Voice Agents and Cowork are **not** counted as verified external integrations. The integration panel shows only requests observed for the current account; individual session failures and untested cards remain possible.
+
+## Language support
+
+English · తెలుగు (Telugu) · हिन्दी (Hindi) · தமிழ் (Tamil) · ಕನ್ನಡ (Kannada) · മലയാളം (Malayalam) · বাংলা (Bengali) · मराठी (Marathi) · ગુજરાતી (Gujarati) · ਪੰਜਾਬੀ (Punjabi) · ଓଡ଼ିଆ (Odia).
+
+The mobile browser onboarding and navigation checks covered all eleven interfaces. Native-speaker copy review is pending. User-generated content retains its original wording, and detected speech language does not silently change the interface language.
+
+## Quick start
+
+**Prerequisites:** Python 3.14, Node.js 26, npm and Git (the versions used by the documented project workflow).
+
+Clone and build from PowerShell:
 
 ```powershell
+git clone https://github.com/krishnasai-cloud/KaryaFlow-AI.git
+cd KaryaFlow-AI
 python -m venv runtime
 runtime\Scripts\python -m pip install -r requirements.txt
 npm ci
 npm run build
-runtime\Scripts\python -m uvicorn engine:app --host 127.0.0.1 --port 8000
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Open http://127.0.0.1:8000 and register. For frontend development run `npm run dev` alongside the API. The Vite proxy uses port 8000. Only use trusted local networks during development.
+Edit `.env` locally and add your own `SARVAM_API_KEY` for live AI features. Leave it blank to use the available local rules. Never commit real credentials or prefix a secret with `VITE_`. The local database defaults to SQLite.
 
-Set SARVAM_API_KEY in the backend .env and restart for live features. Leave blank for local rules. Never use a VITE_ prefix for credentials. DATABASE_URL defaults to sqlite:///flow.db. Production expects a persistent PostgreSQL URL starting with postgresql:// and SECURE_COOKIE=1 over HTTPS.
-
-## Workflow
-```mermaid
-flowchart LR
- UI[React PWA] --> API[FastAPI]
- API --> Supervisor --> Document --> Detection --> Planning --> Scheduling --> Execution --> Evaluation --> Memory
- Memory --> DB[(SQLAlchemy)]
- DB --> Supervisor
- Timer[Opt-in minute sweep] --> Supervisor
+```powershell
+runtime\Scripts\python deployment.py
 ```
-The eight LangGraph nodes are specialized functions in core.py and engine.py. Planning uses constrained Pydantic outputs. Local tools own all writes. Graph results and revisions are saved per user with optimistic concurrency and transaction read-back. Runs restart from saved workspace state, without mid-node recovery. Deletions require a stored nonce and confirmation. Memory retains 30 goals, retrieves the three most recent and can be edited, cleared or disabled. Task records and the latest execution remain operational state.
 
-Ready tasks are ranked by deadline, priority and delays. Future tasks use earliest start. A deadline within six hours adds 15 risk points. Risk adds 20 per overdue block, 10 per open postponement, 5 per open item beyond three, 5 per late finish in the last ten recorded completed items, 5 per early stop in five recent timers and 30 for an urgent open item. It caps at 100 and resets when no work remains. Risk of 30 shortens focus to 10 minutes. Frequent late finishes shorten the usual 25 minutes to 20. These are scheduling heuristics. Timer minutes describe elapsed time only. Automatic moves stop after three delays. Automatic blocks use IST, normally 07–23 with five-minute gaps. Check deadlines and revised times manually.
+Open `http://127.0.0.1:8000`. Use a private browser window to experience first-visit onboarding. For frontend development, run `npm run dev` alongside the backend on port 8000.
 
-## Sarvam integration and evidence
+## Workspace guide
 
-| Product | Day 2 evidence |
+| Workspace | What to try |
 |---|---|
-| Sarvam 105B | Live planning and browser task verification passed. Two additional recheck calls failed. |
-| Token Factory | Live model evaluation returned validated content. |
-| Sarvam Prism | Live decisions returned answers. |
-| Saaras | Live transcription of generated audio passed. |
-| Bulbul | Speech generation produced audio. |
-| Dictate | Three live dictations succeeded. |
-| Sarvam Translate | Ten translation requests succeeded. Mayura was not separately tested. |
-| Document AI | Vision completed the test syllabus job. |
-| Content Studio | The test dubbing job completed. |
-| Voice Agents | Local bridge passed. Provider workspace connection unverified. |
-| Cowork | Local bridge passed. Workspace connector unverified. |
+| Overview / AI Assistant | Enter a real goal or use a localized quick action; inspect the next action and execution result. |
+| My Tasks / Calendar | Review deadlines, edit time blocks, record completion, or download an ICS calendar export. |
+| Focus Studio | Start, pause, resume or stop a focus session. Timers never automatically complete a task. |
+| Document Intelligence | Upload a small supported file, select Action items and confirm individual additions. |
+| Memory Explorer / Analytics | Inspect and manage saved goals; see the local risk calculation and task activity. |
+| Agent Activity / Integrations | Review actual execution receipts and initiate provider checks. Checks may consume credits. |
+| Settings / Install App | Switch language or theme, replay onboarding, control memory, enable supported auto-recovery and install the PWA where available. |
 
-Nine requested product categories have live evidence from the earlier Day 2 run. Token Factory includes several model APIs, so the categories overlap. No claim of nine independent platforms or new leaderboard credits is implied.
+## Verification and testing
 
-Use the Sarvam Integrations panel to inspect observed requests for the current account. The optional `runtime\Scripts\python probe.py` probe checks 105B, embeddings, translation and speech synthesis. For end-to-end provider checks, run `runtime\Scripts\python live_products.py audio` followed by translate, listen, dictate, vision, memory, matrix, recheck and studio as separate arguments in separate runs. Run these in an isolated checkout with test data. They write local fixtures and use provider credits. See the [Sarvam quickstart](https://docs.sarvam.ai/api/getting-started/quickstart).
-
-The local catalog in locale.ts has 150 entries per language, plus command prompts. The browser test visits every destination in each language. Native-speaker quality review is pending. User content and generated replies retain their original wording. PDF, TXT, PNG, JPEG and DOCX uploads are capped at 5 MB. Local extraction uses plain text, pypdf or DOCX paragraphs. Scans require Vision. Four files are retained per user, limited to 24,000 characters each. The latest supplies up to four 1,200-character chunks. Source numbers refer to chunks. Remove sensitive documents before unrelated goals. Live commands and relevant context may leave the server. Treat generated results as suggestions. Document instructions are untrusted and model outputs cannot send, delete or mark work done.
-
-## API and testing
-GET /api/health, /api/state and /api/calendar. POST requests need X-Flow header set to 1. /api/auth accepts JSON name, password and register. Use the returned HttpOnly session cookie. /api/run accepts multipart payload containing JSON such as `{"op":"agent","text":"Prepare for an interview","lang":"en"}` and optional file. /api/listen accepts audio as file. /api/logout revokes the session.
+| Check | Day 3 documented result |
+|---|---|
+| Python automated regression suite | 23 passed (offline/local) |
+| React production build and TypeScript | Passed |
+| Edge browser smoke testing | Passed: mobile and desktop navigation, onboarding, authentication, focus and offline recovery |
+| Eleven language interfaces | Browser checks passed; linguistic accuracy not independently established |
+| PostgreSQL 17.12 persistence | Local restart verification passed |
+| Live provider checks | Nine categories with successful requests; intermittent 105B failures documented |
+| Docker container execution / hosted Day 3 smoke test | Pending as of the Day 3 report |
 
 ```powershell
 runtime\Scripts\python -m unittest -v
 npm run build
 runtime\Scripts\python smoke.py
 ```
-Smoke uses installed Edge and an isolated database. The optional `runtime\Scripts\python probe.py` probe sends small live requests and may use credits. On an invalid key the application suppresses further provider calls until the local .env changes. The ignored sarvam-rejected.log marker contains only the file modification time. For hosted environment variables restart after rotating the secret. The hub shows only observed account activity, and no historical counts are inferred. /api/stage reports the active graph node, while authenticated POST /api/check takes a product name as multipart form data. Saaras is tested with a user recording through /api/listen. The application stores the last 60 execution summaries separately from optional goal memory. Offline support covers the app shell only.
 
-## Historical Day 2 alternative · Northflank Developer Sandbox
+The smoke script uses an isolated database and installed Edge with provider access disabled. Optional live checks such as `probe.py`, `live_products.py` and the `verify_*.mjs` scripts can use API credits; run them with isolated test data and consult [the evidence log](HACKATHON_EVIDENCE.md) for their scope.
+
+## Deployment on Render
+
+**Existing service:** [karyaflow-589u.onrender.com](https://karyaflow-589u.onrender.com). The Docker image serves the React production build and FastAPI together. Render provides `PORT`; the production launcher runs a single worker and uses persistent PostgreSQL.
+
+Use the existing service and database. Preserve the private runtime settings:
+
+| Variable | Configuration |
+|---|---|
+| `SARVAM_API_KEY` | Existing private Sarvam credential |
+| `DATABASE_URL` | Existing PostgreSQL connection (private) |
+| `KARYA_ENV` | `production` |
+| `SECURE_COOKIE` | `1` |
+| `PORT` | Value supplied by Render |
+
+The repository has manual deployment configured. Deploy the reviewed commit using the [Render deployment workflow](https://render.com/docs/deploys), then confirm `/api/health` returns HTTP 200 with `ready: true`, verify HTTPS sign-in, create a test task, reload and check persistence. Do not create a second service or database for this update.
+
+The free instance can sleep, so autonomous background recovery cannot run continuously. The splash is displayed only after the frontend loads, not during the hosting provider’s cold start. Free PostgreSQL has a limited lifetime; back up data before expiry. See [Render free tier limitations](https://render.com/docs/free).
+
+## Security and responsible use
+
+- Password hashing, HttpOnly sessions, secure cookies in production and per-user database isolation.
+- Structured planner output validation, request deduplication, and confirmation for destructive actions.
+- File upload restrictions: PDF, TXT, PNG, JPEG and DOCX up to 5 MB; four retained files per account, with bounded extracted text and context.
+- Uploaded document instructions are treated as untrusted data. Commands, audio, documents and relevant context may be transmitted to Sarvam for provider-backed features.
+- API credentials are server-side. Local account/IP rate controls limit selected requests; the per-account hosted provider-triggering action cap is 60 per hour and resets on restart. One action may invoke multiple upstream requests.
+- This is a hackathon prototype, not hardened production software for broad public access. Review registrations, API credit exposure, uploaded information and backups before wider release.
+
+## API overview
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Readiness |
+| `POST /api/auth` | Register or sign in using name, password and register flag |
+| `GET /api/state` | Authenticated workspace state |
+| `POST /api/run` | Multipart JSON payload and optional document |
+| `GET /api/stage` | Active graph node |
+| `GET /api/calendar` | Calendar export |
+| `POST /api/listen` | Audio input |
+| `POST /api/check` | User-triggered integration verification |
+| `POST /api/logout` | Revoke session |
+
+POST requests use `X-Flow: 1`; authenticated operations use the returned HttpOnly session cookie. Example agent payload: `{"op":"agent","text":"Prepare for an interview","lang":"en"}`.
+
+## Build journey
+
+| Day | Deliverables |
+|---|---|
+| Day 1 — 25 Dec | Core multilingual productivity workspace, agent workflow and integrations |
+| Day 2 — 26 Dec | Adaptive scheduling, PWA recovery, testing and deployment readiness; Render service launched |
+| Day 3 — 27 Dec | Onboarding, general-purpose quick actions, multilingual multi-goal planning, memory and document actions; local verification completed |
+
+**Next:** hosted Day 3 verification, investigate intermittent provider failures, expand deterministic multi-goal support, validate physical-device installation, and configure authorized external Voice Agents / Cowork connectors if access is available.
+
+See [detailed evidence](HACKATHON_EVIDENCE.md), [build status](BUILD_STATUS.md) and [archive audit](ARCHIVE_AUDIT.md) for supporting records.
+
+## Project limitations
+
+The agent cannot send emails, complete physical tasks, guarantee generated deadlines or run continuously when a free hosting instance is asleep. Offline support covers the app shell and selected local rules, not offline access to all provider features. Native translation review, physical device checks, external connector verification and fully hosted Day 3 end-to-end tests are outstanding. Intermittent 105B structured-output failures may require retrying or a clearly labelled local fallback. Review important outputs before relying on them.
+
+## Optional voice and workspace connectors
+
+The [Voice Agents API tool](https://docs.sarvam.ai/voice-agents/build/tools/https-tool) can call a private HTTP integration. For Cowork, first confirm the workspace supports an appropriate connector. The [Managed Agents custom API](https://docs.sarvam.ai/managed-agents/features/custom-apis) is a separate documented interface and does not establish Cowork access.
+
+For one trusted workspace per connector, set KARYA_VOICE_USER and KARYA_VOICE_TOKEN or KARYA_COWORK_USER and KARYA_COWORK_TOKEN privately. Use an existing account name and a distinct random token of at least 32 characters. Use POST /api/bridge/voice or /api/bridge/cowork over HTTPS with X-Flow set to 1, Authorization set to Bearer followed by the connector token, and JSON content type. Store auth in the connector's credential vault. Never use the Sarvam provider key as a bridge token. Restrict access to the account owner because review shares task titles and scheduling data.
+
+Send `{"action":"review"}` to inspect current work. Send `{"action":"study","goal":"Prepare for the exam"}` to queue an approval. The other actions are task and reschedule. Verify the pending item in KaryaFlow and approve or cancel it. Only count the product after a genuine authorized provider round trip.
+
+## Previous deployment notes
+
+The Northflank instructions below are historical preparation, not the active deployment configuration. Use the existing Render service above.
+
+<details>
+<summary>Historical Northflank sandbox guide</summary>
+
+## Northflank Developer Sandbox (historical alternative)
 
 This is a single-origin application. The Node 26 build stage compiles the React PWA. The unprivileged Python 3.14 stage serves the resulting dist directory and FastAPI routes together. No separate frontend service, persistent filesystem or cron is required.
 
@@ -114,16 +260,12 @@ With Docker available, run `docker build --pull -t karyaflow:local .`. Supply a 
 6. Verify HTTPS root, HTTP 200 and {"ready":true} at /api/health, then register a test account. Add a task, restart and confirm it persists. Inspect CPU, memory and restart counts while uploading a small syllabus. Reduce workload or stop if limits are exceeded. The published resource counts alone cannot certify RAM or CPU fit.
 7. Tables are initialized automatically. Existing SQLite accounts are not copied. Back up and plan data migration separately. Keep one scheduler instance. Use HTTPS and review registration, provider credit limits and backups before wider access.
 
-### Optional voice and workspace connections
+</details>
 
-The [Voice Agents API tool](https://docs.sarvam.ai/voice-agents/build/tools/https-tool) can call a private HTTP integration. For Cowork, first confirm the workspace supports an appropriate connector. The [Managed Agents custom API](https://docs.sarvam.ai/managed-agents/features/custom-apis) is a separate documented interface and does not establish Cowork access.
+---
 
-For one trusted workspace per connector, set KARYA_VOICE_USER and KARYA_VOICE_TOKEN or KARYA_COWORK_USER and KARYA_COWORK_TOKEN privately. Use an existing account name and a distinct random token of at least 32 characters. Use POST /api/bridge/voice or /api/bridge/cowork over HTTPS with X-Flow set to 1, Authorization set to Bearer followed by the connector token, and JSON content type. Store auth in the connector's credential vault. Never use the Sarvam provider key as a bridge token. Restrict access to the account owner because review shares task titles and scheduling data.
-
-Send `{"action":"review"}` to inspect current work. Send `{"action":"study","goal":"Prepare for the exam"}` to queue an approval. The other actions are task and reschedule. Verify the pending item in KaryaFlow and approve or cancel it. Only count the product after a genuine authorized provider round trip.
-
-## Day 2 results and limits
-
-The scheduler now skips infeasible deadlines while recovering other overdue work, records deadline conflicts and recommends short sessions after repeated stops. Telugu and Hindi local exam plans use the syllabus and resolve tomorrow in IST. Hidden tabs pause state and graph polling. The worker reuses cached versioned assets and excludes private API responses.
-
-See [test evidence](HACKATHON_EVIDENCE.md) and [release notes](BUILD_STATUS.md). Browser checks cover navigation and layout, with native copy review and physical-device installation still pending. Local rate controls include IP limits and a per-account cap of 60 hosted provider-triggering actions per hour across selected routes. This cap resets on process restart and does not limit the number of upstream calls within each action. Public registration, file processing and paid API exposure need additional controls before broad release.
+<div align="center">
+  <p><strong>Built by Krishnasai Allu</strong></p>
+  <p><a href="https://github.com/krishnasai-cloud">GitHub profile</a> · <a href="https://www.sarvam.ai/year-end-hackathon">Sarvam Year-End Hackathon</a></p>
+  <p>From intention to action.</p>
+</div>
