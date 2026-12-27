@@ -12,6 +12,22 @@ A student who has barely started can attach a syllabus and ask for a plan in Tel
 ![Desktop demonstration](assets/desktop.png)
 [Mobile demonstration](assets/mobile.png)
 
+## Day 3 · Resolution 05
+
+Students, job seekers and professionals can describe a goal, review saved time blocks, start a focus timer and explicitly record completion. The four-screen introduction can be replayed in Settings. Quick prompts use the chosen interface language. A recording's detected language never silently overrides it.
+
+Try “I have an interview tomorrow, an assignment due Friday, and I need to email my professor.” The local English planner handles that combination, schedules individual deadlines and supplies an editable-by-copy draft with placeholders. It cannot send mail. Open Calendar for an ICS export. In Documents choose Action items, review the extracted lines and confirm individual additions. The AI can make mistakes. Check titles and dates before relying on them.
+
+The existing LangGraph workflow validates plans before execution, verifies resulting slots and stores per-user activity. General planning uses Sarvam when enabled. Local rules cover selected intents and provide limited multilingual support. Request IDs suppress repeated submissions with the same ID. Submitting the same text as a fresh request can create another plan. When semantic lookup fails, unrelated recent goals are excluded. Risk includes five points per open block of at least 45 minutes, capped at 15 additional points. It is a scheduling heuristic.
+
+### Existing Render service
+
+Use the current Docker web service and its existing PostgreSQL database. Do not apply the historical Northflank guide or create another Blueprint. Verify the connected branch and auto-deploy setting before publishing any changes. Keep DATABASE_URL and SARVAM_API_KEY private, KARYA_ENV=production and SECURE_COOKIE=1. Keep one instance and the Dockerfile start command. deployment.py runs engine:app on 0.0.0.0 using PORT (local default 8000).
+
+After approval, select the reviewed commit in [Render Manual Deploy](https://render.com/docs/deploys). Confirm /api/health returns HTTP 200 with ready true, then check the HTTPS session, a test task after reload and the integration panel. The [free service can sleep](https://render.com/docs/free), so missed-work recovery cannot run continuously. The splash appears only once the frontend can load. Use the retry button if session initialization fails.
+
+See [Day 3 verification](HACKATHON_EVIDENCE.md) for live checks and limitations.
+
 ## Workspace guide
 
 The light-first layout uses locally hosted Inter, a collapsible sidebar, mobile navigation and a saved theme. Overview combines daily progress, upcoming work, a real seven-day completion chart and activity. AI Assistant keeps a searchable goal history in Memory Explorer. My Tasks supports parent tasks, priorities, filtering, sorting and status changes. Dragging to Completed records completion. Overdue is computed from the scheduled end. Edit the time to move an overdue task forward.
@@ -80,7 +96,7 @@ runtime\Scripts\python smoke.py
 ```
 Smoke uses installed Edge and an isolated database. The optional `runtime\Scripts\python probe.py` probe sends small live requests and may use credits. On an invalid key the application suppresses further provider calls until the local .env changes. The ignored sarvam-rejected.log marker contains only the file modification time. For hosted environment variables restart after rotating the secret. The hub shows only observed account activity, and no historical counts are inferred. /api/stage reports the active graph node, while authenticated POST /api/check takes a product name as multipart form data. Saaras is tested with a user recording through /api/listen. The application stores the last 60 execution summaries separately from optional goal memory. Offline support covers the app shell only.
 
-## Northflank Developer Sandbox
+## Historical Day 2 alternative · Northflank Developer Sandbox
 
 This is a single-origin application. The Node 26 build stage compiles the React PWA. The unprivileged Python 3.14 stage serves the resulting dist directory and FastAPI routes together. No separate frontend service, persistent filesystem or cron is required.
 

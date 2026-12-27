@@ -50,6 +50,8 @@ def execute(s):
         )
         if p and p.action == "schedule" and p.text and s["method"] == "Sarvam 105B":
             reply = p.text
+        elif p and p.text.startswith("Draft ·"):
+            reply += "\n\n" + p.text
     elif op == "agent":
         reply = p.text
     elif op == "reschedule":
@@ -208,6 +210,7 @@ def remember(s):
         method=s["method"],
         decision=s.get("decision", {}),
         improvement=s.get("improvement", ""),
+        intent=x.intent,
         recommended_minutes=s["analysis"]["minutes"],
         risk=s["analysis"]["risk"],
         matches=sum("similarity" in m for m in s.get("related", [])),

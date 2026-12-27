@@ -161,6 +161,41 @@ class Flow(unittest.TestCase):
         d = self.c.get("/api/state").json()
         self.assertEqual((d["docs"], d.get("events", [])), ([], []))
 
+    def test_independent_goals(self):
+        goal = "I have an interview tomorrow, an assignment due Friday, and I need to email my professor."
+        d = self.act("agent", text=goal)
+        self.assertIn("Dear Professor", d["last"]["reply"])
+        tasks = d["tasks"]
+        self.assertEqual(len(tasks), 5)
+        self.assertFalse(any(t["done"] for t in tasks))
+        self.assertTrue(all(a["end"] <= b["start"] for a,b in zip(tasks,tasks[1:])))
+        self.assertEqual(next(t["deadline"] for t in tasks if "interview" in t["title"]), (now().date()+timedelta(days=1)).isoformat())
+        self.assertEqual(date.fromisoformat(next(t["deadline"] for t in tasks if "assignment" in t["title"])).weekday(),4)
+
+    def test_action_review(self):
+        r = self.c.post("/api/run", data={"payload":json.dumps(dict(op="agent",text="Analyze this document and extract actionable tasks."))},
+                        files={"file":("brief.txt", b"Submit draft by Friday")})
+        d = r.json()
+        self.assertEqual(d["last"]["intent"], "actions")
+        self.assertFalse(d["tasks"])
+        self.assertEqual(self.act("add", text=d["last"]["reply"])["tasks"][0]["title"],"Submit draft by Friday")
+
+    def test_unrelated_memory(self):
+        from products import recall
+        self.act("add",text="Call dentist")
+        d = self.c.get("/api/state").json()
+        self.assertFalse(recall(d,"Prepare interview"))
+        self.assertEqual(self.act("agent", text="Draft an email about my interview")["tasks"], d["tasks"])
+
+    def test_general_goals(self):
+        for goal in ["Plan my productive day.", "Help me prepare for a job interview tomorrow.", "Organize my assignment and email draft."]:
+            d = self.act("agent", text=goal)
+            self.assertTrue(d["last"]["ids"])
+        self.assertIn("Draft", d["last"]["reply"])
+        self.act("language", lang="hi")
+        self.assertEqual(self.act("add", text="పని")["lang"], "hi")
+        self.assertEqual(self.act("agent", text="exam · రేపు పరీక్ష", lang="en")["lang"], "en")
+
     def test_languages(self):
         for lang, row in study.items():
             with self.subTest(lang=lang):

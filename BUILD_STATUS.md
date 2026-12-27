@@ -1,5 +1,11 @@
 # KaryaFlow AI · Build status
 
+## Day 3 local release candidate
+
+KaryaFlow now turns mixed interview, assignment and email goals into dated tasks and a reviewable draft. The launch tour and quick actions follow the selected language. Document suggestions require explicit addition. The current target is the existing Render service. No deployment was performed.
+
+23 offline Python tests passed after correcting email intent precedence. Production build, TypeScript, Edge and local PostgreSQL passed. Nine live product categories returned successes, with intermittent 105B failures documented in HACKATHON_EVIDENCE.md. Voice Agents and Cowork remain unverified externally. Earlier release notes below are historical.
+
 ## Local release
 - The FastAPI service serves the Vite production build at http://127.0.0.1:8000. The health route, JS and CSS returned HTTP 200. An unauthenticated workflow-stage read returned 401.
 - Existing accounts and tasks use the original SQLAlchemy store. New fields use backward-compatible defaults. No database reset or migration was needed.

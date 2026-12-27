@@ -51,7 +51,7 @@ const prompts = [
   "କଣ କରିବେ?",
 ];
 
-const sample = "నాకు రేపు పరీక్ష ఉంది. ఇంకా చదవడం మొదలు పెట్టలేదు. నాకు ఒక ప్లాన్ తయారు చేయి.";
+const guides = ["Plan my day|Complete an assignment|Prepare for an interview|Manage deadlines|Draft an email|Organize my week|Overcome procrastination|Skip|Get started|Students, professionals, freelancers and job seekers can turn everyday responsibilities into small steps.|Text, voice and documents in English and 10 Indian languages","నా రోజుకు ప్రణాళిక వేయి|అసైన్‌మెంట్ పూర్తి చేయడంలో సహాయపడు|ఇంటర్వ్యూకు సిద్ధం చేయి|గడువులు నిర్వహించు|ఈమెయిల్ ముసాయిదా రాయి|నా వారాన్ని ప్లాన్ చేయి|వాయిదా వేయడం మానేందుకు సహాయపడు|దాటవేయి|ప్రారంభించు|విద్యార్థులు, ఉద్యోగులు, ఫ్రీలాన్సర్లు, ఉద్యోగార్థులు రోజువారీ బాధ్యతలను చిన్న పనులుగా విభజించవచ్చు.|ఇంగ్లీష్, 10 భారతీయ భాషల్లో వచనం, వాయిస్, పత్రాలతో సహాయం","मेरे दिन की योजना बनाओ|असाइनमेंट पूरा करने में मदद करो|इंटरव्यू की तैयारी कराओ|समय सीमाएँ संभालो|ईमेल का मसौदा लिखो|मेरे सप्ताह की योजना बनाओ|टालमटोल से बचने में मदद करो|छोड़ें|शुरू करें|विद्यार्थी, पेशेवर, फ्रीलांसर और नौकरी खोजने वाले रोज़ की ज़िम्मेदारियाँ छोटे कामों में बाँट सकते हैं।|अंग्रेज़ी और 10 भारतीय भाषाओं में लिखकर, बोलकर या दस्तावेज़ों से मदद लें।","என் நாளைத் திட்டமிடு|ஒப்படைப்பை முடிக்க உதவு|நேர்காணலுக்குத் தயாராக உதவு|காலக்கெடுகளை நிர்வகி|மின்னஞ்சல் வரைவு எழுது|என் வாரத்தைத் திட்டமிடு|தள்ளிப்போடுவதைத் தவிர்க்க உதவு|தவிர்|தொடங்கு|மாணவர்கள், பணியாளர்கள், தனிப்பணியாளர்கள், வேலை தேடுவோர் அன்றாடப் பொறுப்புகளைச் சிறு பணிகளாகப் பிரிக்கலாம்.|ஆங்கிலம் மற்றும் 10 இந்திய மொழிகளில் உரை, குரல், ஆவண உதவி","ನನ್ನ ದಿನವನ್ನು ಯೋಜಿಸು|ಅಸೈನ್‌ಮೆಂಟ್ ಮುಗಿಸಲು ಸಹಾಯ ಮಾಡು|ಸಂದರ್ಶನಕ್ಕೆ ಸಿದ್ಧಪಡಿಸು|ಗಡುವುಗಳನ್ನು ನಿರ್ವಹಿಸು|ಇಮೇಲ್ ಕರಡು ಬರೆಯು|ನನ್ನ ವಾರವನ್ನು ಯೋಜಿಸು|ಮುಂದೂಡುವುದನ್ನು ತಪ್ಪಿಸಲು ಸಹಾಯ ಮಾಡು|ಬಿಟ್ಟುಬಿಡಿ|ಪ್ರಾರಂಭಿಸಿ|ವಿದ್ಯಾರ್ಥಿಗಳು, ಉದ್ಯೋಗಿಗಳು, ಸ್ವತಂತ್ರ ವೃತ್ತಿಪರರು ಮತ್ತು ಉದ್ಯೋಗಾಕಾಂಕ್ಷಿಗಳು ದಿನದ ಜವಾಬ್ದಾರಿಗಳನ್ನು ಸಣ್ಣ ಕೆಲಸಗಳಾಗಿ ವಿಭಜಿಸಬಹುದು.|ಇಂಗ್ಲಿಷ್ ಮತ್ತು 10 ಭಾರತೀಯ ಭಾಷೆಗಳಲ್ಲಿ ಪಠ್ಯ, ಧ್ವನಿ ಮತ್ತು ದಾಖಲೆಗಳ ಸಹಾಯ","എന്റെ ദിവസം ആസൂത്രണം ചെയ്യൂ|അസൈൻമെന്റ് തീർക്കാൻ സഹായിക്കൂ|അഭിമുഖത്തിന് തയ്യാറാക്കൂ|സമയപരിധികൾ ക്രമീകരിക്കൂ|ഇമെയിൽ കരട് എഴുതൂ|എന്റെ ആഴ്ച ആസൂത്രണം ചെയ്യൂ|നീട്ടിവയ്ക്കൽ ഒഴിവാക്കാൻ സഹായിക്കൂ|ഒഴിവാക്കുക|തുടങ്ങുക|വിദ്യാർഥികൾക്കും ജീവനക്കാർക്കും ഫ്രീലാൻസർമാർക്കും തൊഴിലന്വേഷകർക്കും ദൈനംദിന ചുമതലകൾ ചെറു ജോലികളാക്കാം.|ഇംഗ്ലീഷിലും 10 ഇന്ത്യൻ ഭാഷകളിലും എഴുത്ത്, ശബ്ദം, രേഖകൾ എന്നിവയിലൂടെ സഹായം","আমার দিনের পরিকল্পনা করো|অ্যাসাইনমেন্ট শেষ করতে সাহায্য করো|ইন্টারভিউয়ের প্রস্তুতি নাও|সময়সীমা সামলাও|ইমেল খসড়া লেখো|আমার সপ্তাহ সাজাও|গড়িমসি কাটাতে সাহায্য করো|এড়িয়ে যান|শুরু করুন|শিক্ষার্থী, পেশাজীবী, ফ্রিল্যান্সার ও চাকরিপ্রার্থীরা দৈনন্দিন দায়িত্ব ছোট কাজে ভাগ করতে পারেন।|ইংরেজি ও ১০টি ভারতীয় ভাষায় লেখা, কণ্ঠ ও নথির সহায়তা","माझ्या दिवसाचे नियोजन कर|असाइनमेंट पूर्ण करायला मदत कर|मुलाखतीची तयारी करून घे|मुदती सांभाळ|ईमेलचा मसुदा लिही|माझा आठवडा आख|टाळाटाळ थांबवायला मदत कर|वगळा|सुरू करा|विद्यार्थी, व्यावसायिक, स्वतंत्र कामगार आणि नोकरी शोधणारे रोजच्या जबाबदाऱ्या छोट्या कामांत विभागू शकतात.|इंग्रजी आणि १० भारतीय भाषांमध्ये मजकूर, आवाज आणि दस्तऐवजांसाठी मदत","મારા દિવસનું આયોજન કરો|અસાઇનમેન્ટ પૂરું કરવામાં મદદ કરો|ઇન્ટરવ્યૂની તૈયારી કરાવો|સમયમર્યાદા સંભાળો|ઈમેલનો મુસદ્દો લખો|મારું અઠવાડિયું ગોઠવો|ટાળટૂળ દૂર કરવામાં મદદ કરો|છોડો|શરૂ કરો|વિદ્યાર્થીઓ, વ્યાવસાયિકો, ફ્રીલાન્સરો અને નોકરી શોધનારાઓ રોજની જવાબદારીઓને નાનાં કામોમાં વહેંચી શકે છે.|અંગ્રેજી અને ૧૦ ભારતીય ભાષાઓમાં લખાણ, અવાજ અને દસ્તાવેજોની મદદ","ਮੇਰੇ ਦਿਨ ਦੀ ਯੋਜਨਾ ਬਣਾਓ|ਅਸਾਈਨਮੈਂਟ ਪੂਰੀ ਕਰਨ ਵਿੱਚ ਮਦਦ ਕਰੋ|ਇੰਟਰਵਿਊ ਦੀ ਤਿਆਰੀ ਕਰਵਾਓ|ਸਮਾਂ ਸੀਮਾਵਾਂ ਸੰਭਾਲੋ|ਈਮੇਲ ਦਾ ਖਰੜਾ ਲਿਖੋ|ਮੇਰਾ ਹਫ਼ਤਾ ਵਿਉਂਤੋ|ਟਾਲਮਟੋਲ ਛੱਡਣ ਵਿੱਚ ਮਦਦ ਕਰੋ|ਛੱਡੋ|ਸ਼ੁਰੂ ਕਰੋ|ਵਿਦਿਆਰਥੀ, ਪੇਸ਼ੇਵਰ, ਫ੍ਰੀਲਾਂਸਰ ਅਤੇ ਨੌਕਰੀ ਲੱਭਣ ਵਾਲੇ ਰੋਜ਼ਾਨਾ ਜ਼ਿੰਮੇਵਾਰੀਆਂ ਨੂੰ ਛੋਟੇ ਕੰਮਾਂ ਵਿੱਚ ਵੰਡ ਸਕਦੇ ਹਨ।|ਅੰਗਰੇਜ਼ੀ ਅਤੇ ੧੦ ਭਾਰਤੀ ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ ਲਿਖਤ, ਆਵਾਜ਼ ਅਤੇ ਦਸਤਾਵੇਜ਼ਾਂ ਲਈ ਮਦਦ","ମୋ ଦିନର ଯୋଜନା କର|ଆସାଇନମେଣ୍ଟ ସାରିବାରେ ସାହାଯ୍ୟ କର|ସାକ୍ଷାତକାର ପାଇଁ ପ୍ରସ୍ତୁତ କର|ସମୟସୀମା ପରିଚାଳନା କର|ଇମେଲ୍ ଚିଠା ଲେଖ|ମୋ ସପ୍ତାହର ଯୋଜନା କର|ଟାଳଟୁଳ ଛାଡ଼ିବାରେ ସାହାଯ୍ୟ କର|ଛାଡ଼ନ୍ତୁ|ଆରମ୍ଭ କରନ୍ତୁ|ଛାତ୍ରଛାତ୍ରୀ, କର୍ମଜୀବୀ, ଫ୍ରିଲାନ୍ସର ଓ ଚାକିରି ଖୋଜୁଥିବା ଲୋକେ ଦୈନିକ ଦାୟିତ୍ୱକୁ ଛୋଟ କାମରେ ବାଣ୍ଟିପାରିବେ।|ଇଂରାଜୀ ଓ ୧୦ଟି ଭାରତୀୟ ଭାଷାରେ ଲେଖା, ସ୍ୱର ଓ ଦସ୍ତାବିଜ ସହାୟତା"];
 async function api(path: string, data?: any) {
   const form = data instanceof FormData;
   const r = await fetch("/api/" + path, {
@@ -284,7 +284,10 @@ function App() {
   const [d, set] = useState<any>(),
     [busy, wait] = useState(false),
     [err, error] = useState(0),
-    [sign, signup] = useState(true),
+    [sign, signup] = useState(false),
+    [tour, stepTour] = useState(localStorage.toured ? -1 : 0),
+    [replay, replayTour] = useState(false),
+    [launch, launching] = useState(true),
     [tab, go] = useState(0),
     [thin, toggle] = useState(false),
     [q, type] = useState(""),
@@ -329,10 +332,11 @@ function App() {
       : "dark";
   }, [lang, light, tab, !!d]);
   useEffect(() => {
+    const timer = setTimeout(() => launching(false), matchMedia("(prefers-reduced-motion: reduce)").matches ? 100 : 980);
     api("state")
       .then((a) => {
         set(a);
-        if (a) choose(a.lang);
+        if (a) {localStorage.toured="1"; stepTour(-1); choose(a.lang);}
       })
       .catch(() => fail(true));
     const id = setInterval(() => tick(Date.now()), 1000);
@@ -340,7 +344,7 @@ function App() {
       e.preventDefault();
       prompt(e);
     });
-    return () => clearInterval(id);
+    return () => {clearTimeout(timer); clearInterval(id)};
   }, []);
   useEffect(() => {
     if (!d || busy) return;
@@ -492,7 +496,7 @@ function App() {
               : "",
           );
           type(a.text);
-          if (a.lang in languages) choose(a.lang);
+
         });
       m.onstop = () => {
         stream?.getTracks().forEach((t) => t.stop());
@@ -571,9 +575,16 @@ function App() {
       {icon(81, X, () => error(0))}
     </div>
   );
-  if (d === undefined)
+  const guide = guides[Object.keys(languages).indexOf(lang)].split("|");
+  function finishTour(){
+    localStorage.toured="1";
+    stepTour(-1);
+    replayTour(false);
+    signup(!d);
+  }
+  if (launch || d === undefined)
     return (
-      <div className="loading">
+      <div className="loading" role="status">
         {logo}
         <h2>
           {tr[5]} {tr[6]}
@@ -587,13 +598,29 @@ function App() {
           </>
         ) : (
           <>
-            <progress />
-            <p>{tr[101]}…</p>
+            {d === undefined && <><progress /><p>{tr[101]}…</p></>}
           </>
         )}
         <small>{tr[102]} Sarvam AI</small>
       </div>
     );
+  if (tour >= 0 && (!d || replay)) return (
+    <div className="landing">
+      <header>{logo}{tools}</header>
+      <section className="tour" aria-live="polite">
+        <div className="line"><small>KaryaFlow AI · {numbers(tour+1)} / {numbers(4)}</small>
+          <button className="skipTour" onClick={finishTour}>{guide[7]}</button></div>
+        <progress value={tour+1} max={4}/>
+        <h1>{[tr[5]+" "+tr[6],tr[92],tr[91],tr[15]][tour]}</h1>
+        <p>{[tr[87]+" "+tr[42],guide[9], [84,69,70,71,72,73,3].map(k=>tr[k]).join(" → "),guide[10]][tour]}</p>
+        <div className="examples">{[ [guide[6],tr[40]], [guide[1],guide[2],guide[3]], [tr[28],tr[97]],Object.values(languages)][tour].map(v=><span key={v}>{v}</span>)}</div>
+        <div className="line">
+          {tour>0 ? <button onClick={()=>stepTour(tour-1)}>{tr[55]}</button> : !d && <button onClick={()=>{finishTour();signup(false)}}>{tr[8]}</button>}
+          <button className="primary" onClick={()=>tour===3?finishTour():stepTour(tour+1)}>{tour===3?guide[8]:tr[56]}</button>
+        </div>
+      </section>
+    </div>
+  );
   if (!d)
     return (
       <div className="landing">
@@ -804,6 +831,7 @@ function App() {
       return [32, 30, 33, 35]
         .map((k, i) => tr[k] + " " + r.match(/\d+/g)?.[i])
         .join(" · ");
+    if (r.includes("Draft ·")) return r;
     if (/^Scheduled \d+ blocks/.test(r)) return tr[34] + " · " + h.ids.length;
     if (r.startsWith("Focus timer started"))
       return tr[30] + " · " + r.match(/\d+/)?.[0] + " " + tr[45];
@@ -815,7 +843,8 @@ function App() {
   const method = (h: any) => (h.method.startsWith("Local") ? tr[66] : h.method);
   const workflow = last && (
     <div className="flow">
-      {last.trace.map((s: string, i: number) => (
+      {last.trace.filter((v:string)=>v.startsWith("Deadline conflicts")).map((v:string)=><div key={v}>{tr[77]} · {v.split("·").pop()}</div>)}
+      {last.trace.filter((v:string)=>!v.startsWith("Deadline conflicts")).map((s: string, i: number) => (
         <div key={i} className={s.includes("skipped") ? "skip" : ""}>
           {s.includes("skipped") ? "–" : <Check />}
           {tr[[67, 68, 69, 70, 71, 72, 73, 3][i]]}
@@ -954,7 +983,7 @@ function App() {
         )}
         {tab === 4 && (
           <div className="flow">
-            {e.trace.map((s: string, j: number) => (
+            {e.trace.filter((v:string)=>!v.startsWith("Deadline conflicts")).map((s: string, j: number) => (
               <div className={s.includes("skipped") ? "skip" : ""} key={j}>
                 {e.status === "ok" && !s.includes("skipped") ? <Check /> : "–"}
                 {tr[stages[s] || [67, 68, 69, 70, 71, 72, 73, 3][j]]}
@@ -1226,15 +1255,6 @@ function App() {
                             }}
                           />
                           {icon(23, Paperclip, () => picker.current?.click())}
-                          <button
-                            className="chip"
-                            onClick={() => {
-                              type(sample);
-                              choose("te");
-                            }}
-                          >
-                            {tr[25]}
-                          </button>
                           {tab === 5 && (
                             <button
                               className="chip"
@@ -1271,6 +1291,12 @@ function App() {
                             <ArrowUp />
                           </button>
                         </div>
+                        {tab !== 7 && <details className="quick">
+                          <summary>{tr[40]} · {guide[0]}</summary>
+                          <div className="examples">{guide.slice(0,7).map(label=><button key={label} onClick={()=>type(label)}>{label}</button>)}
+                          <button onClick={()=>change(7)}>{tr[94]}</button>
+                          <button onClick={()=>run("focus",{minutes:d.analysis.minutes})}>{tr[30]} · {d.analysis.minutes} {tr[45]}</button></div>
+                        </details>}
                         {tab === 7 && file && (
                           <button
                             className="soft"
@@ -1315,6 +1341,11 @@ function App() {
                             translateText(scheduleText(output)),
                           )}
                         </div>
+                        {output.intent==="actions" && output.reply.split("\n").filter((v:string)=>v.trim()).slice(0,10).map((v:string,i:number)=>
+                          <button key={i} disabled={busy || tasks.some(t=>t.title===v.trim())}
+                            onClick={()=>{if(window.confirm(tr[29]+" · "+v)) run("add",{text:v.trim().slice(0,240)})}}>
+                            + {v.slice(0,100)}
+                          </button>)}
                         {output.improvement && (
                           <p>Gemma 4 · {output.improvement}</p>
                         )}
@@ -1580,7 +1611,7 @@ function App() {
                             {tr[35]} · {numbers(a.risk)}/100
                           </h2>
                           {[
-                            [33, a.late, 20],
+                            [33, a.late, 20], [106, +a.near, 15], [136, Math.min(3,a.complex_count), 5],
                             [36, a.delays, 10],
                             [82, Math.max(0, open.length - 3), 5],
                             [134, a.missed, 5],
@@ -1588,7 +1619,7 @@ function App() {
                             [132, +open.some((t) => t.urgent), 30],
                           ].map(([k, n, w]) => (
                             <div className="entry" key={k}>
-                              {tr[k]} {k === 82 ? " > 3" : ""} · {numbers(n)} ×{" "}
+                              {tr[k]} {k===136?" ≥ 45":k===106?" ≤ 6h":""} {k === 82 ? " > 3" : ""} · {numbers(n)} ×{" "}
                               {w}
                             </div>
                           ))}
@@ -2214,6 +2245,7 @@ function App() {
                     <button onClick={() => run("auto")}>
                       {tr[38]} {d.auto ? "✓" : "–"}
                     </button>
+                    <button className="reviewTour" onClick={()=>{replayTour(true);stepTour(0)}}>{tr[88]} · KaryaFlow AI</button>
                     <button onClick={() => change(11)}>{tr[100]}</button>
                     <button onClick={logOut}>{tr[13]}</button>
                   </div>

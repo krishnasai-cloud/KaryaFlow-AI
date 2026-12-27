@@ -567,11 +567,14 @@ def stats(d):
         return (t.get("deadline") or "9999-12-31") + "T" + (t.get("deadline_time") or "23:59")
     ready = [t for t in pending if t["start"] <= (current + timedelta(minutes=1)).isoformat()]
     candidate = min(ready, key=lambda t: (urgency(t), -t["priority"], -t["delays"], t["start"])) if ready else next(iter(pending), None)
-    if any(current.isoformat()[:16] <= urgency(t) <= soon[:16] for t in pending):
+    near = any(current.isoformat()[:16] <= urgency(t) <= soon[:16] for t in pending)
+    complex_count = sum(t["minutes"] >= 45 for t in pending)
+    risk = min(100, risk + min(15, complex_count * 5))
+    if near:
         risk = min(100, risk + 15)
     today = stamp()[:10]
     return dict(
-        risk=risk,
+        near=near, complex_count=complex_count, risk=risk,
         late=len(late),
         delays=delays,
         missed=missed,
@@ -608,6 +611,7 @@ def stats(d):
 
 
 class Step(BaseModel, extra="forbid", str_strip_whitespace=True):
+    due: date | None = None
     title: str = Field(min_length=1, max_length=240)
     minutes: int = Field(default=25, ge=5, le=180)
     start: datetime | None = None
@@ -688,7 +692,10 @@ def supervisor(s):
     x, d = s["x"], s["d"]
     if x.lang not in languages:
         raise HTTPException(422, "Unsupported language")
-    d["lang"] = "te" if re.search("[ఀ-౿]", x.text) and x.op == "agent" else x.lang
+    if "lang" in x.model_fields_set:
+        d["lang"] = x.lang
+    else:
+        x.lang = d["lang"]
     if x.op in ("agent", "add", "edit") and not x.text.strip():
         raise HTTPException(422, "Enter a goal")
     return dict(d=d, trace=["Supervisor"], method="Local tools")
@@ -749,7 +756,7 @@ deadline (YYYY-MM-DD or null), deadline_time (24h HH:MM only if explicitly known
 urgent (boolean), steps (array). Output titles and text in the requested language.
 Resolve dates from now in India. Extract the goal's real deadline, not the scheduled finish.
 For schedule, include 1 actionable step for a simple task or 2-6 ordered steps for a complex plan.
-Each step has title, minutes (integer 5-45), priority (1 low, 2 normal, 3 high).
+For independent goals use distinct concrete steps. Use due (YYYY-MM-DD or null) on each step for independent deadlines and leave the shared deadline null if they differ. Never invent a date. Each step has title, minutes (integer 5-45), priority (1 low, 2 normal, 3 high).
 Use null for start unless the user explicitly requests a start time (ISO datetime with +05:30).
 For an exam tomorrow or delayed start, mark urgent, use short tasks, prioritize high-yield
 topics, active recall, practice and correction. Do not invent subjects or assume an exam time.
@@ -774,6 +781,8 @@ def validate_plan(raw, x, current):
             plan.steps
         ):
             raise ValueError("Missing or duplicate steps")
+        if any(t.due and (t.due < current.date() or (plan.deadline and t.due > plan.deadline)) for t in plan.steps):
+            raise ValueError('Invalid step deadline')
         if plan.deadline and plan.deadline < current.date():
             raise ValueError("Deadline has passed")
     elif plan.steps or (plan.action in ("draft", "answer") and not plan.text):
@@ -784,6 +793,9 @@ def validate_plan(raw, x, current):
         if plan.action != "schedule" or len(plan.steps) < 2:
             raise ValueError("Incomplete study plan")
         plan.deadline = current.date() + timedelta(days=1)
+        for step in plan.steps:
+            if step.due and step.due > plan.deadline:
+                raise ValueError("Step after exam deadline")
         plan.urgent = True
     if (
         x.intent in ("summary", "actions", "deadlines", "question")
@@ -839,7 +851,7 @@ def multilingual_plan(raw, x, current, lang):
 def requested_plan(d, instruction, data, validate):
     language = LANGUAGE_NAMES[d["lang"]]
     data["language"] = language
-    rule = f" Reply and write all task titles in {language}. Tomorrow is {(now().date() + timedelta(days=1)).isoformat()}. Use at least three distinct steps for an exam plan. Set unknown dates and times to JSON null."
+    rule = f" Reply and write all task titles in {language}. Tomorrow is {(now().date() + timedelta(days=1)).isoformat()}. For action extraction return one actionable item per line without headings. Set unknown dates and times to JSON null."
     result = chat(d, instruction + rule, data, validate)
     if (
         result is None
@@ -857,16 +869,62 @@ def requested_plan(d, instruction, data, validate):
     return result
 
 
+def combined_plan(x):
+    """Resolve common independent work streams without an extra model request."""
+    q = x.text.casefold()
+    if x.lang != "en" or x.intent or "?" in q or re.search(r"\b(no|not|never|don't|cancel|avoid|skip)\b", q):
+        return
+    goals = list(re.finditer(r"\b(interview|assignment|email)\b", q))
+    if not re.search(r"\band\b|[,;]", q) or len({m[0] for m in goals}) < 2:
+        return
+    today = now().date()
+    steps = []
+    draft = ""
+    seen = set()
+    for i, goal in enumerate(goals):
+        kind = goal[0]
+        if kind in seen:
+            continue
+        seen.add(kind)
+        tail = q[goal.end():goals[i+1].start() if i+1 < len(goals) else None]
+        due = None
+        if "tomorrow" in tail:
+            due = today + timedelta(days=1)
+        elif "today" in tail:
+            due = today
+        else:
+            for j, day in enumerate("monday tuesday wednesday thursday friday saturday sunday".split()):
+                if day in tail:
+                    due = today + timedelta(days=(j-today.weekday()) % 7)
+        if kind == "email":
+            recipient = "Professor" if "professor" in tail else "[Name]"
+            subject = "Assignment requirements" if "assignment" in q else "[Subject]"
+            draft = f"Draft · Subject: {subject}\n\nDear {recipient},\n\nCould you confirm the requirements and timeline for {subject.lower()}? I want to make sure I have the next steps right.\n\nThank you,\n[Your name]"
+            titles = ["Review and personalize the email draft"]
+        elif kind == "interview":
+            titles = ["Match role requirements to two examples", "Rehearse interview answers aloud"]
+        else:
+            titles = ["Outline assignment requirements", "Write and check the assignment against the rubric"]
+        steps.extend(Step(title=t, due=due, priority=3 if due else 2, minutes=15) for t in titles)
+    steps.sort(key=lambda a: a.due or date.max)
+    return Plan(action="schedule", steps=steps, text=draft, urgent=any(a.due and a.due <= today+timedelta(days=1) for a in steps))
+
+
 def planning(s):
     d, x = s["d"], s["x"]
     p = None
     method = "Local tools"
     if x.op == "agent":
+        if x.intent and not s.get("context"):
+            raise HTTPException(422, "Document required")
+        if s.get("context") and not x.intent and "extract actionable tasks" in x.text.lower():
+            x.intent = "actions"
         from products import recall
 
-        related = recall(d, x.text)
+        combined = combined_plan(x) if not s.get("context") else None
+        related = [] if combined or x.intent else recall(d, x.text)
         current = now()
-        p = requested_plan(
+        p = combined or requested_plan(
             d,
             PLANNER_PROMPT,
             dict(
@@ -885,7 +943,7 @@ def planning(s):
             ),
             lambda raw: multilingual_plan(raw, x, current, d["lang"]),
         )
-        method = "Sarvam 105B"
+        method = "Local rules" if combined else "Sarvam 105B"
         if not p:
             p = local_plan(s)
             method = "Local rules"
@@ -986,7 +1044,7 @@ def schedule(s):
         )
         for _ in range(len(busy) + len(slots) + 4):
             if not a.start:
-                if start.hour >= 23:
+                if start.hour >= 23 or (start.hour == 22 and start.minute + length > 60):
                     start += timedelta(days=1)
                     start = start.replace(hour=7, minute=0)
                 if start.hour < 7:
@@ -1009,7 +1067,7 @@ def schedule(s):
         deadline = (
             old.get("deadline")
             if old
-            else (p.deadline.isoformat() if p and p.deadline else None)
+            else (a.due.isoformat() if a.due else p.deadline.isoformat() if p and p.deadline else None)
         )
         cutoff = old.get("deadline_time") if old else (p.deadline_time if p else None)
         if (
@@ -1120,7 +1178,16 @@ def local_plan(s):
         return Plan(
             action="answer", text="\n".join(hits[:10]) or "No explicit deadlines found."
         )
-    if x.intent == "study" or exam in q or "exam" in q or "study plan" in q:
+    if not x.intent and re.search(r"\bemail\b", q) and not re.match(r"add |create task |remind me ", q):
+        return Plan(
+            action="draft",
+            text="Subject: "
+            + x.text[:80]
+            + "\n\nDear [Name],\n\nI’m writing regarding "
+            + re.sub(r"^.*?\b(?:about|regarding|for)\s+", "", x.text, flags=re.I)
+            + ". Could you please confirm the next steps and expected timeline?\n\nThank you for your time.\nBest regards,\n[Your name]",
+        )
+    if x.intent == "study" or exam in q or exam_tomorrow(q) or "exam" in q or "study plan" in q:
         if lines:
             titles = [titles[0] + " · " + v for v in lines[:3]] + titles[1:]
         return Plan(
@@ -1143,7 +1210,9 @@ def local_plan(s):
         return Plan(action="report")
     if "focus" in q:
         return Plan(action="focus")
-    if "interview" in q:
+    if re.search(r"plan my (productive )?day|organize my week|overcome procrastination|manage deadlines", q):
+        titles = ["Review open commitments and deadlines", "Pick one priority and finish its smallest step", "Review progress and reserve the next work block"]
+    elif "interview" in q:
         titles = [
             "Review role requirements",
             "Prepare STAR stories",
@@ -1157,15 +1226,6 @@ def local_plan(s):
             "Write first draft",
             "Check rubric and revise",
         ]
-    elif "email" in q:
-        return Plan(
-            action="draft",
-            text="Subject: "
-            + x.text[:80]
-            + "\n\nDear [Name],\n\nI’m writing regarding "
-            + re.sub(r"^.*?\b(?:about|regarding|for)\s+", "", x.text, flags=re.I)
-            + ". Could you please confirm the next steps and expected timeline?\n\nThank you for your time.\nBest regards,\n[Your name]",
-        )
     elif re.match(r"add |create task |remind me |study ", q):
         titles = [x.text[:240]]
     else:
@@ -1173,4 +1233,4 @@ def local_plan(s):
             503,
             "Planner unavailable. Try an exam plan, assignment, interview, report, focus, email or Add task.",
         )
-    return Plan(action="schedule", steps=[Step(title=t) for t in titles])
+    return Plan(action="schedule", deadline=now().date()+timedelta(days=1) if "tomorrow" in q else None, steps=[Step(title=t) for t in titles])

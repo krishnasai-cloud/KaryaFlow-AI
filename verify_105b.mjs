@@ -9,6 +9,7 @@ try {
   });
   const name = "exam-" + crypto.randomUUID().slice(0, 8);
   await page.goto("http://127.0.0.1:8000/");
+  await page.click(".skipTour");
   await page.fill("[name=name]", name);
   await page.fill("[name=password]", crypto.randomUUID());
   await page.click(".auth .primary");

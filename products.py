@@ -92,10 +92,10 @@ def recall(d, goal):
         ),
     )
     if not r:
-        return entries[-3:]
+        return []
     vectors = [v["embedding"] for v in sorted(r["data"], key=lambda v: v["index"])]
     if len(vectors) != len(entries) + 1:
-        return entries[-3:]
+        return []
     for e, vec in zip(entries, vectors[1:]):
         e["similarity"] = round(sum(a * b for a, b in zip(vectors[0], vec)), 3)
     return sorted(

@@ -12,7 +12,7 @@ const p = await browser.newPage({ viewport: { width: 1440, height: 970 } });
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
 p.setDefaultTimeout(6500);
-await p.emulateMedia({ reducedMotion: "reduce" });
+await p.emulateMedia({ reducedMotion: "no-preference" });
 p.on("response", (r) => {
   if (r.status() >= 400 && !r.url().endsWith("/api/state"))
     console.log("network", new URL(r.url()).pathname, r.status());
@@ -50,6 +50,23 @@ async function act(sel) {
 }
 try {
   await p.goto("http://127.0.0.1:8011");
+  await p.waitForSelector(".loading");
+  const start=Date.now();
+  await p.waitForSelector(".tour");
+  assert.ok(Date.now()-start >= 600);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await width(390);
+  for(const code of ["te","hi","ta","kn","ml","bn","mr","gu","pa","od","en"]){
+    await p.selectOption("select",code);
+    for(let n=0;n<4;n++){
+      await overflow();
+      if(n<3) await click(".tour .primary");
+    }
+    if(code!=="en") for(let n=0;n<3;n++) await click(".tour .line:last-child button:first-child");
+  }
+  await click(".tour .primary");
+  console.log("splash and 11 mobile tours passed");
+  await width(1440);
   await p.waitForSelector(".auth");
   await shot("signin");
   await width(390);
@@ -58,7 +75,14 @@ try {
   await p.fill("[name=password]", password);
   await click(".auth .primary");
   await p.waitForSelector(".command");
-  await click(".chip");
+  await click(".quick summary");
+  await click(".quick button");
+  assert.equal(await p.inputValue("textarea"),"Plan my day");
+  const switched=p.waitForResponse(r=>r.url().endsWith("/api/run"));
+  await p.selectOption("select","te");
+  await switched;
+  await p.waitForFunction(()=>document.documentElement.lang==="te-IN");
+  await p.fill("textarea","నాకు రేపు పరీక్ష ఉంది. ప్లాన్ తయారు చేయి.");
   await p.setInputFiles("input[type=file]", {
     name: "syllabus.txt",
     mimeType: "text/plain",
@@ -102,6 +126,11 @@ try {
   }
   console.log("11 languages, mobile, registration, persisted planning passed");
   await width(1366);
+  await tab(10);
+  await click(".reviewTour");
+  await click(".skipTour");
+  await tab(0);
+  console.log("settings replay passed");
   await p.waitForSelector(".toast", { state: "hidden" });
   await shot("desktop");
   await overflow();
@@ -173,7 +202,7 @@ try {
   await click("header [title=Profile]");
   await click(".pop button:last-child");
   await p.waitForSelector(".landing");
-  await click(".auth button[type=button]");
+
   await p.fill("[name=name]", name);
   await p.fill("[name=password]", password);
   await click(".auth .primary");
@@ -201,4 +230,3 @@ try {
 } finally {
   await browser.close();
 }
-

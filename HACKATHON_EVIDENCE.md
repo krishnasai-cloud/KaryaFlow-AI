@@ -1,5 +1,31 @@
 # Resolution 05 · Stop procrastinating
 
+## Day 3 · 27 December 2026
+
+Isolated live checks used the server credential and synthetic samples. The results below are separate from offline regression tests. No production accounts were used.
+
+| Product | Interface and feature | Observed result |
+|---|---|---|
+| 105B | POST /v2/chat/completions, validated plan | Initial memory run rejected two responses and initial browser assertion failed. Diagnostic memory rerun and separate browser rerun passed, including saved tasks and HTTP 200 card. Intermittent failure remains. |
+| Token Factory | POST /v2/chat/completions, plan review | One successful review on memory rerun |
+| Prism | POST /v2/systemone, priority decisions | One successful decision on memory rerun |
+| Saaras | POST /speech-to-text, transcription | Three successful requests on generated WAVs |
+| Bulbul | POST /text-to-speech, read aloud | Three successful audio requests |
+| Dictate | POST /v2/dictate, structured notes | Three successful requests |
+| Translate | POST /translate, multilingual output | Ten successful translations. Mayura not separately tested |
+| Document AI | Sarvam SDK doc_ai, syllabus text | One completed Vision job on a test image |
+| Content Studio | /dubbing/jobs, English to Hindi | Completed job. No human quality rating |
+| Voice Agents | [API tool](https://docs.sarvam.ai/voice-agents/build/tools/https-tool) | Local bridge only. Requires authorized workspace, configured HTTPS tool, X-Flow header and private per-owner bearer token |
+| Cowork | [Custom connector](https://docs.sarvam.ai/changelog/2026/11/30) | Requires authorized workspace, compatible connector server, authentication and agent attachment. The local REST bridge alone does not verify connector compatibility |
+
+Nine categories with successful live evidence, including overlapping model infrastructure. The full paid language matrix and live voice browser journey were not repeated. Offline Edge used synthetic microphone input and a disabled provider. No mocked provider success counted.
+
+The Edge suite exercised startup visibility with ordinary motion, four tour pages in eleven languages at mobile width, registration, English quick prompt, explicit Telugu selection, syllabus planning, navigation, focus, completion, settings replay, sign-out, returning sign-in and offline recovery. TypeScript and Vite passed. PostgreSQL 17.12 passed on port 59196 across two local production-mode starts with health, frontend, cookie attributes and persisted state. No hosted verification, physical install, Docker build or native copy review.
+
+Demo suggestion · First launch, then a mixed interview/assignment/email goal. Show the execution receipt, draft and calendar. Review a document action before adding it, start focus and explicitly record completion. Use a test account and omit private information.
+
+Final offline suite · 23 passed, including multi-goal deadlines, email intent, document review, missing semantic recall and language preservation.
+
 ## Evidence collected locally
 
 - [Sign in](assets/signin.png), [desktop overview](assets/desktop.png), [Telugu mobile overview](assets/mobile.png). Screenshots use a temporary test account and a two-topic TXT syllabus in a separate database. No live Sarvam success is depicted.

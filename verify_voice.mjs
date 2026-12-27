@@ -21,6 +21,7 @@ const wait = (path) =>
   p.waitForResponse((r) => r.url().endsWith("/api/" + path));
 try {
   await p.goto("http://127.0.0.1:8000");
+  await p.click(".skipTour");
   await p.fill("[name=name]", "study-" + crypto.randomUUID().slice(0, 7));
   await p.fill("[name=password]", crypto.randomUUID());
   await click(".auth .primary");
