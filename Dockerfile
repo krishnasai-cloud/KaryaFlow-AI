@@ -2,7 +2,7 @@ FROM node:26-bookworm-slim AS frontend
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev --no-audit --no-fund
-COPY index.html main.tsx locale.ts style.css vite.config.ts ./
+COPY index.html main.tsx executionDesk.tsx locale.ts style.css vite.config.ts ./
 COPY public/ ./public/
 RUN npm run build && test -s dist/index.html
 
@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 KARYA_ENV=production SECURE_COO
 COPY requirements.txt ./
 RUN python -m pip install --no-cache-dir -r requirements.txt && python -m pip check \
     && useradd --create-home --uid 10001 flow
-COPY deployment.py core.py engine.py products.py ./
+COPY deployment.py core.py engine.py products.py execution_desk.py ./
 COPY --from=frontend /build/dist ./dist
 USER flow
 EXPOSE 8000
