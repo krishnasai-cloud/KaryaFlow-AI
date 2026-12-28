@@ -22,6 +22,7 @@ from langgraph.graph import StateGraph, START, END
 from icalendar import Calendar, Event
 
 from deployment import ROOT, HOSTED, database
+from execution_desk import blockers
 
 if not HOSTED:
     load_dotenv(ROOT / ".env")
@@ -34,6 +35,7 @@ async def lifespan(app):
     async def monitor():
         while True:
             try:
+                await asyncio.to_thread(purge_metrics)
                 await asyncio.to_thread(app.state.sweep)
             except Exception:
                 import logging
@@ -59,6 +61,8 @@ users = Table(
     Column("version", Integer),
     Column("state", JSON),
 )
+metrics = Table("usage_events", meta, Column("owner",String(80)), Column("kind",String(48)),
+                Column("at",String(48),index=True), Column("amount",Integer))
 meta.create_all(db)
 ph = PasswordHasher()
 limits = {}
@@ -123,6 +127,8 @@ def auth(x: Login, response: Response):
     token = secrets.token_urlsafe(32)
     with db.begin() as c:
         if x.signup:
+            if is_admin(name):
+                raise HTTPException(409, "Name unavailable")
             try:
                 c.execute(
                     users.insert().values(
@@ -154,6 +160,9 @@ def auth(x: Login, response: Response):
             .where(users.c.name == name)
             .values(token=digest(token), expiry=int(time.time()) + 86400)
         )
+        if x.signup:
+            record(c,name,"registration")
+        record(c,name,"login")
     response.set_cookie(
         "flow",
         token,
@@ -189,7 +198,71 @@ def account(req):
     return u
 
 
-def save(u):
+def is_admin(name):
+    return name.casefold() in {v.strip().casefold() for v in os.getenv("KARYA_ADMIN_USERS","").split(",") if v.strip()}
+
+
+def require_admin(req):
+    u = account(req)
+    if not is_admin(u.name):
+        raise HTTPException(403, "Administrator access required")
+    return u
+
+
+def record(c, name, category, count=1):
+    if count:
+        c.execute(metrics.insert().values(owner=name, kind=category, at=stamp(), amount=count))
+
+
+def purge_metrics():
+    with db.begin() as c:
+        c.execute(metrics.delete().where(metrics.c.at < (now()-timedelta(days=30)).isoformat()))
+
+
+@app.get("/api/admin")
+def analytics(req: Request, days: Literal["7","14","30"]="30"):
+    period = int(days)
+    from collections import Counter
+    require_admin(req)
+    current = now()
+    since = lambda n: (current-timedelta(days=n)).isoformat()
+    with db.connect() as c:
+        names = c.scalars(select(users.c.name)).all()
+        events = c.execute(select(metrics).where(metrics.c.at >= (current.date()-timedelta(days=period-1)).isoformat()))
+        rows = {n:dict(role="Admin" if is_admin(n) else "Member", account=n.split("@")[0][:1]+"***@***" if "@" in n else n,
+                       login="", last="", counts=Counter()) for n in names}
+        daily = {(current.date()-timedelta(days=i)).isoformat():0 for i in reversed(range(period))}
+        totals = Counter()
+        signins = new_today = 0
+        language_use = Counter()
+        for n,k,t,v in events:
+            if n not in rows:
+                continue
+            row=rows[n]
+            if k=="registration":
+                new_today += v if t[:10]==current.date().isoformat() else 0
+                continue
+            if k.startswith("language/"):
+                language_use[k.split("/",1)[1]] += v
+                continue
+            if k=="login":
+                signins += v
+                row["login"]=max(row["login"],t)
+            else:
+                row["last"]=max(row["last"],t)
+                row["counts"][k]+=v
+                totals[k]+=v
+                if t[:10] in daily:
+                    daily[t[:10]]+=v
+    def recent(key,days):
+        return sum(r[key]>=since(days) for r in rows.values())
+    return dict(signins=signins,newToday=new_today,languages=language_use,total=len(names), signed=recent("login",1), active=recent("last",1),
+                weekly=recent("last",7), totals=totals, daily=daily,
+                adoption={k:sum(k in r["counts"] for r in rows.values()) for k in totals},
+                rows=sorted(rows.values(),key=lambda r:max(r["last"],r["login"]),reverse=True))
+
+
+def save(u, usage=None):
     with db.begin() as c:
         if (
             c.execute(
@@ -206,6 +279,8 @@ def save(u):
             raise HTTPException(409, "Workspace changed. Refresh before retrying.")
         if c.scalar(select(users.c.state).where(users.c.name == u.name)) != u.state:
             raise HTTPException(500, "Verification failed")
+        for key, count in (usage or {}).items():
+            record(c,u.name,key,count)
 
 
 @app.post("/api/logout")
@@ -281,6 +356,7 @@ def call(d, name, path, *, validate=None, **kw):
     stat.update(at=stamp(), status="Unavailable")
     if not os.getenv("SARVAM_API_KEY"):
         return
+    started = time.monotonic()
     try:
         r = httpx.post(
             "https://api.sarvam.ai/" + path,
@@ -303,7 +379,10 @@ def call(d, name, path, *, validate=None, **kw):
             "Saaras": "transcript",
             "Bulbul": "audios",
         }[name]
-        if not data.get(field):
+        if not isinstance(data,dict) or not data.get(field) or (
+            name in ("Saaras","Dictate","Translate") and
+            (not isinstance(data[field], str) or not data[field].strip())
+        ):
             stat["status"] = "Empty"
             raise ValueError()
         if name in ("105B", "Token Factory"):
@@ -359,6 +438,8 @@ def call(d, name, path, *, validate=None, **kw):
     except (httpx.HTTPError, ValueError):
         stat["failed"] = stat.get("failed", 0) + 1
         return
+    finally:
+        stat["latencyMs"] = round(1000*(time.monotonic()-started))
 
 
 def plan_schema():
@@ -565,8 +646,9 @@ def stats(d):
     soon = (current + timedelta(hours=6)).isoformat()
     def urgency(t):
         return (t.get("deadline") or "9999-12-31") + "T" + (t.get("deadline_time") or "23:59")
-    ready = [t for t in pending if t["start"] <= (current + timedelta(minutes=1)).isoformat()]
-    candidate = min(ready, key=lambda t: (urgency(t), -t["priority"], -t["delays"], t["start"])) if ready else next(iter(pending), None)
+    unblocked = [t for t in pending if not blockers(d, t["id"])]
+    ready = [t for t in unblocked if t["start"] <= (current + timedelta(minutes=1)).isoformat()]
+    candidate = min(ready, key=lambda t: (urgency(t), -t["priority"], -t["delays"], t["start"])) if ready else next(iter(unblocked), None)
     near = any(current.isoformat()[:16] <= urgency(t) <= soon[:16] for t in pending)
     complex_count = sum(t["minutes"] >= 45 for t in pending)
     risk = min(100, risk + min(15, complex_count * 5))
@@ -634,6 +716,7 @@ class Command(BaseModel):
         "agent",
         "add",
         "edit",
+        "undo",
         "complete",
         "delete",
         "approve",
@@ -874,7 +957,7 @@ def combined_plan(x):
     q = x.text.casefold()
     if x.lang != "en" or x.intent or "?" in q or re.search(r"\b(no|not|never|don't|cancel|avoid|skip)\b", q):
         return
-    goals = list(re.finditer(r"\b(interview|assignment|email)\b", q))
+    goals = list(re.finditer(r"\b(interview|assignment|email|update github)\b", q))
     if not re.search(r"\band\b|[,;]", q) or len({m[0] for m in goals}) < 2:
         return
     today = now().date()
@@ -896,7 +979,9 @@ def combined_plan(x):
             for j, day in enumerate("monday tuesday wednesday thursday friday saturday sunday".split()):
                 if day in tail:
                     due = today + timedelta(days=(j-today.weekday()) % 7)
-        if kind == "email":
+        if kind == "update github":
+            titles = ["Update GitHub and verify the project page"]
+        elif kind == "email":
             recipient = "Professor" if "professor" in tail else "[Name]"
             subject = "Assignment requirements" if "assignment" in q else "[Subject]"
             draft = f"Draft · Subject: {subject}\n\nDear {recipient},\n\nCould you confirm the requirements and timeline for {subject.lower()}? I want to make sure I have the next steps right.\n\nThank you,\n[Your name]"
@@ -986,7 +1071,7 @@ def planning(s):
 def schedule(s):
     d, x, p = s["d"], s["x"], s.get("plan")
     moves = (
-        [t for t in d["tasks"] if not t["done"] and t["end"] < stamp()]
+        [t for t in d["tasks"] if not t["done"] and t["end"] < stamp() and not blockers(d, t["id"])]
         if x.op == "reschedule"
         else []
     )

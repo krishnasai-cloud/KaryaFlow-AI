@@ -1,5 +1,18 @@
 # Resolution 05 · Stop procrastinating
 
+## 28 December · Local release checks
+
+Integrated the applicable changes from [draft PR 1](https://github.com/krishnasai-cloud/KaryaFlow-AI/pull/1), head 3f025d4, with local main. No remote branch was merged. The local Dockerfile was reconciled manually, including the Docker context allowlist.
+
+- PASSED · 43 Python tests covering account isolation, reserved names, 401/403, grant and revocation, analytics expiry, task dependencies, cycle rejection, exact quotes, date confirmation, follow-ups, receipts, existing multilingual scheduling and rate controls.
+- PASSED · Vite production build and TypeScript no-emit check. Lucide module directive warnings remained. Edge smoke exercised guest completion, all eleven mobile tours, signup, language switching, task planning, settings replay, calendar, follow-up draft, dark mode, PWA offline fallback and returning login. A separate, temporary admin account verified analytics search, 11 product cards and personal workspace return.
+- PASSED · Local PostgreSQL 17.12 on port 50791 served FastAPI health, React and authenticated state across two starts. Standard analytics access returned 403. After granting the temporary user admin access on restart, the persisted task creation count was one. Production cookie attributes checked locally with manual replay.
+- LIVE · Isolated synthetic fixtures returned three Bulbul successes, ten translations, three Saaras transcriptions, three Dictate successes, one completed Vision job and one completed Content Studio job. Memory mode reported one success each for embeddings, 105B, Prism and Token Factory. The separate 105B browser test passed with a standard account. These are nine overlapping requested product categories. No official Voice Agents or Cowork round trip.
+- FAILED initially · Combined Telugu voice and document browser flow failed an assertion. A retry with explicit Telugu selection passed the transcript assertions but failed the 105B method assertion. The previous fixture contained an expired date. A final retry with a future date also failed at verify_voice.mjs line 59. The combined flow remains unresolved. Individual API results do not prove end-to-end success.
+- NOT TESTED · Docker image startup, hosted Render, physical installation, real microphone hardware and native language review. New desk labels are partially translated. Guest instructions, admin labels, several desk forms and draft templates remain English.
+
+Screenshots show isolated test accounts and actual test activity, not production adoption. [Guest](assets/guest.png) · [Execution Desk](assets/execution-desk.png) · [Follow-up](assets/follow-up.png) · [Admin](assets/admin.png)
+
 ## Day 3 · 27 December 2026
 
 Isolated live checks used the server credential and synthetic samples. The results below are separate from offline regression tests. No production accounts were used.
@@ -78,3 +91,24 @@ Earlier isolated live run with synthetic test inputs, before the Northflank edit
 ## Scoring
 
 The [official event](https://www.sarvam.ai/year-end-hackathon) requires Sarvam usage and distinguishes leaderboard points from judging. No public submission, accepted product usage, public commits, judged quality or awarded points have been verified here. No numerical projection is justified.
+
+## Day 4 · 28 December · local QA
+
+The initial suite passed 43 tests. The revised suite passed 47, including the three-goal GitHub request, risk increments, rejected silent Dictate audio, exact restoration and replay rejection. Existing tests also exercised document quote binding, ambiguity, account isolation, reserved registration and admin API restrictions. TypeScript validation and the production build completed. The build warned about bundle size and Lucide module directives.
+
+One isolated live Edge rerun of verify_voice.mjs passed using a synthesized QA WAV, generated syllabus image with a future date and a temporary SQLite database. Assertions covered Telugu recognition, manually selecting Telugu, Sarvam Vision source, Sarvam 105B method, at least two scheduled IDs, Bulbul audio and a task visible after reload. [Live QA capture](assets/day4-voice.png). This run preceded the final frontend edits. Previous failures remain unexplained. This did not test physical microphone quality, automatic language switching or a multi-goal Telugu recording.
+
+### Provider reference review
+
+- [Token Factory](https://docs.sarvam.ai/api/token-factory), [105B](https://docs.sarvam.ai/api/token-factory/models/sarvam-105b) and [Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism) cover inference and decision support.
+- [Saaras](https://docs.sarvam.ai/api/api-guides-tutorials/models/saaras), [Bulbul](https://docs.sarvam.ai/api/api-guides-tutorials/models/bulbul), [Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/overview), [Mayura](https://docs.sarvam.ai/api/api-guides-tutorials/models/mayura) and [Document AI](https://docs.sarvam.ai/doc-ai/translate/overview) have separate capabilities. A Vision result alone does not establish a Document AI batch job.
+- [Content Studio dubbing](https://docs.sarvam.ai/creative/api/dubbing/overview) requires a real dubbing job. Study planning does not count.
+- [Voice Agents tools](https://docs.sarvam.ai/voice-agents/build/tools/https-tool) and [Cowork](https://docs.sarvam.ai/cowork/use-cases/overview) require authorized workspace setup. Where an HTTPS connector is available, bind each bridge to one trusted account as documented in README, use distinct bearer secrets of at least 32 characters and POST {"action":"review"} to /api/bridge/voice or /api/bridge/cowork. Review may include pending task details. Approve that disclosure before connecting. Configure daily scheduling only in an authorized workspace that supports it. Neither remote connector was verified here.
+
+### Final production bundle · Edge smoke suite
+
+smoke.py exited 0. The suite covered 11 onboarding languages, registration, credential errors, task persistence, calendar controls, focus, Execution Desk, CSV and Markdown download names and nonempty previews, and light and dark screens. Layout checks included widths of 360, 390, 768, 1024 and 1440 pixels. A temporary administrator verified landing, refresh, account search, seven-day selection, 11 cards, workspace return and logout. Anonymous access after logout returned 401 and regular access to admin returned 403. No personal administrator password was used.
+
+Edge registered the service worker and recovered from an offline reload. Synthetic beforeinstallprompt and appinstalled events exercised dismissal, acceptance and installed UI. [Simulated state](assets/install-simulated.png) is not evidence of an OS installation.
+
+[Previous overview](assets/before/screen-0.png) · [Updated overview](assets/screen-0.png) · [Previous admin](assets/before/admin.png) · [Updated admin](assets/admin.png) · [Dark admin](assets/admin-dark.png) · [Assistant](assets/screen-5.png) · [Follow-up](assets/follow-up.png) · [Mobile](assets/compact-0.png)

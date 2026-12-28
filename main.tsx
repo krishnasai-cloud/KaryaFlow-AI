@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Mic,
-  Paperclip,
+  Paperclip, Eye, EyeOff, Target, CircleDot, ListTodo,
   ArrowUp,
   LayoutGrid,
   CalendarDays,
@@ -22,8 +22,9 @@ import {
   Timer,
   Columns3,
 } from "lucide-react";
-import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from "recharts";
+import { CartesianGrid,YAxis, BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from "recharts";
 import "./style.css";
+import { ExecutionDesk, GuestExecution } from "./executionDesk";
 const languages = {
   en: "English",
   te: "తెలుగు",
@@ -82,10 +83,10 @@ async function api(path: string, data?: any) {
 }
 async function wav(blob: Blob) {
   const context = new AudioContext({ sampleRate: 16000 });
-  const a = (
-    await context.decodeAudioData(await blob.arrayBuffer())
-  ).getChannelData(0);
-  await context.close();
+  let a: Float32Array;
+  try {
+    a = (await context.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);
+  } finally { await context.close() }
   const b = new DataView(new ArrayBuffer(44 + a.length * 2));
   const str = (i: number, s: string) =>
     [...s].forEach((c, j) => b.setUint8(i + j, c.charCodeAt(0)));
@@ -151,8 +152,8 @@ import {
   CornerDownRight,
   CheckCheck,
 } from "lucide-react";
-const titles = [90, 92, 2, 95, 97, 91, 93, 94, 96, 98, 99, 100];
-const routes = [0, 5, 1, 2, 6, 7, 3, 8, 4, 9, 10, 11];
+const titles = [90, 92, 2, 95, 97, 91, 93, 94, 96, 98, 99, 100, 98];
+const routes = [0, 5, 1, 9, 2, 6, 7, 3, 8, 4, 10, 11];
 const glyphs = [
   LayoutGrid,
   Columns3,
@@ -166,6 +167,7 @@ const glyphs = [
   Layers3,
   Settings,
   Download,
+  Activity,
 ];
 const stages: Record<string, number> = {
   supervisor: 67,
@@ -246,7 +248,95 @@ const localizedStatus = [
   "ਆਪ ਸੈੱਟ ਕਰੋ|ਪ੍ਰਮਾਣਿਤ|ਅਸਫਲ|ਪਰਖਿਆ ਨਹੀਂ",
   "ନିଜେ ସେଟ୍ କରନ୍ତୁ|ଯାଞ୍ଚ ହୋଇଛି|ବିଫଳ|ପରୀକ୍ଷା ହୋଇନାହିଁ",
 ];
+function TaskExport({tasks}:{tasks:any[]}){
+  const [format,choose]=useState("csv");
+  const csv=(v:string)=>{
+    const safe=/^[\s]*[=+@-]/.test(v) ? "'"+v : v;
+    return '"'+safe.replaceAll('"','""')+'"';
+  };
+  const body=format==="csv" ? ["Task,Start,Deadline,Completed",
+    ...tasks.map(t=>[t.title,t.start,t.deadline||"",t.done||""].map(csv).join(","))].join("\r\n")
+    : tasks.map(t=>"- ["+(t.done?"x":" ")+"] "+t.title.replace(/[<>]/g,(c:string)=>c==="<"?"&lt;":"&gt;").replace(/[\r\n]/g," ")+" · "+t.start+(t.deadline?" · "+t.deadline:"")).join("\n");
+  return <details className="card task-export"><summary>CSV / Markdown</summary>
+    <div className="line"><select aria-label="File format" value={format} onChange={e=>choose(e.target.value)}>
+      <option value="csv">CSV</option><option value="md">Markdown</option></select>
+      <button disabled={!tasks.length} onClick={()=>{
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob([body],{type:"text/plain;charset=utf-8"}));
+        a.download="KaryaFlow."+format;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+      }}><Download/> KaryaFlow.{format}</button></div>
+    <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:240,overflow:"auto"}}>{body}</pre></details>
+}
+
+function AdminOverview(){
+  const [filter,filterBy]=useState("");
+  const [page,setPage]=useState(0);
+  const [period,setPeriod]=useState("30");
+
+  const [data,setData]=useState<any>(),[query,search]=useState(""),[revision,reload]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    setData(undefined);
+    api("admin?days="+period).then(v=>{if(active)setData(v)}).catch(()=>{if(active)setData(null)});
+    return ()=>{active=false};
+  },[revision,period]);
+  useEffect(()=>setPage(0),[filter,query,revision,period]);
+  const refresh=<button className="soft" onClick={()=>reload(n=>n+1)}>Refresh</button>;
+  if(data===undefined)return <section className="card"><progress/> Loading activity…</section>;
+  if(!data)return <section role="alert">Administration unavailable {refresh}</section>;
+  const accounts=data.rows.filter((r:any)=>r.account.includes(query.toLowerCase())&&(!filter||r.counts[filter]));
+  const peak=Math.max(1,...Object.values(data.daily) as number[]);
+  return <section className="admin">
+    <div className="line"><h2 className="grow">Workspace activity</h2><select aria-label="Activity period" value={period} onChange={e=>setPeriod(e.target.value)}>{[7,14,30].map(n=><option key={n} value={n}>{n} days</option>)}</select>{refresh}</div>
+    <p>Last {period} calendar days · IST · Collection starts at deployment. Recorded actions exclude sign-ins and do not indicate who is online.</p>
+    <div className="measures">{[["Accounts",data.total],["Signed in · 24h",data.signed],["Active · 24h",data.active],["Active · 7 days",data.weekly]].map(([title,n])=><section key={title} className="card"><small>{title}</small><h1>{n}</h1></section>)}</div>
+    <div className="insights"><div className="card"><h2><ChartNoAxesCombined/>Daily feature events</h2><div className="bars">{Object.entries(data.daily).map(([day,n]:any)=><span key={day} title={day+" · "+n} style={{height:Math.max(2,100*n/peak)+"%",opacity:n?1:.18}}/>)}</div>
+    <div className="line"><small className="grow">{Object.keys(data.daily)[0]}</small><small>Today</small></div></div>
+    <details className="card" open><summary>Feature usage · events / distinct accounts</summary><div className="examples">{Array.from(new Set(["agent","created","completed","documents","voice","sessions","translate","draft","calendar",...Object.keys(data.totals)])).map(k=><span key={k}>{k} · {data.totals[k]||0} / {data.adoption[k]||0}<progress value={data.adoption[k]||0} max={data.total||1}/></span>)}</div></details></div>
+    <div className="card"><div className="line"><h2 className="grow">Recent accounts</h2><select aria-label="Feature filter" value={filter} onChange={e=>filterBy(e.target.value)}><option value="">All features</option>{Object.keys(data.totals).map(k=><option key={k}>{k}</option>)}</select></div><input placeholder="Search accounts" value={query} onChange={e=>search(e.target.value)}/>
+    <div className="tablewrap"><table><thead><tr><th>Account</th><th>Role</th><th>Tasks · done / created</th><th>Last sign-in</th><th>Last action</th><th>Usage</th></tr></thead><tbody>
+    {accounts.slice(page*10,page*10+10).map((r:any,i:number)=><tr key={i}><td>{r.account}</td><td>{r.role}</td><td>{r.counts.completed||0} / {r.counts.created||0}</td>{[r.login,r.last].map((v,j)=><td key={j}>{v?v.slice(0,16).replace("T"," "):"—"}</td>)}<td>{Object.entries(r.counts).map(([k,n])=>k+" × "+n).join(", ")||"—"}</td></tr>)}</tbody></table></div>
+    {!accounts.length && <p>No matching accounts</p>}
+    {accounts.length>10 && <div className="line"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>{page+1} / {Math.ceil(accounts.length/10)}<button disabled={(page+1)*10>=accounts.length} onClick={()=>setPage(page+1)}>Next</button></div>}</div>
+    <details className="card system-events"><summary>System activity · {period} days</summary>
+    <p>Registrations today · {data.newToday}　 Sign-ins · {data.signins}　 Agent runs · {data.totals.agent||0}　 Failed agent requests · {data.totals.agentError||0}</p>
+    <p>Recorded language use</p>{Object.entries(data.languages).map(([lang,n]:any)=><span key={lang}>{lang} · {n}　</span>)}</details>
+    <h2>Provider verification · your account</h2>
+  </section>
+}
+
+// Capture once, before React mounts. Each native event is single-use.
+const displayMode = matchMedia("(display-mode: standalone)");
+let deferredInstall:any;
+let installed = displayMode.matches || !!(navigator as any).standalone;
+const installChange = () => window.dispatchEvent(new Event("karya-install"));
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstall = e;
+  installChange();
+});
+window.addEventListener("appinstalled", () => {
+  installed = true;
+  deferredInstall = undefined;
+  installChange();
+});
+displayMode.addEventListener?.("change", installChange);
+
 function App() {
+  const [installation, updateInstall] = useState("idle");
+  const isInstalled = installed || displayMode.matches;
+  const install = !isInstalled && deferredInstall;
+  async function installNow(){
+    const event = deferredInstall;
+    if(!event || isInstalled) return;
+    deferredInstall = undefined;
+    updateInstall("waiting");
+    try {
+      await event.prompt();
+      const choice = await event.userChoice;
+      updateInstall(choice.outcome);
+    } catch { updateInstall("unavailable") }
+  }
   const [clip, setClip] = useState<any>(),
     [dubLang, setDubLang] = useState("hi"),
     [note, setNote] = useState(""),
@@ -263,6 +353,9 @@ function App() {
     await audio.play();
   }
   const [refreshing, refresh] = useState(false);
+  const [series,setSeries]=useState(32);
+  const [showPass,reveal]=useState(false);
+  const [guest, setGuest] = useState(false);
   const [menu, show] = useState(""),
     [failed, fail] = useState(false),
     [stage, setStage] = useState(""),
@@ -297,7 +390,7 @@ function App() {
       localStorage.lang in copy ? localStorage.lang : "en",
     ),
     [time, tick] = useState(Date.now()),
-    [install, prompt] = useState<any>(),
+
     [edit, editing] = useState<any>(),
     [selected, pick] = useState(day(Date.now())),
     [search, find] = useState(""),
@@ -306,6 +399,7 @@ function App() {
     [memo, remember] = useState<any>();
   const picker = useRef<HTMLInputElement>(null),
     tr = copy[lang],
+    titleFor = (i:number) => i===12 ? "Administration" : i===9 ? ["Execution Desk","కార్యాచరణ కేంద్రం","कार्य केंद्र","செயல் மையம்","ಕಾರ್ಯ ಕೇಂದ್ರ","പ്രവർത്തന കേന്ദ്രം","কাজের কেন্দ্র","कार्य केंद्र","કાર્ય કેન્દ્ર","ਕੰਮ ਕੇਂਦਰ","କାର୍ଯ୍ୟ କେନ୍ଦ୍ର"][Object.keys(languages).indexOf(lang)] : tr[titles[i]],
     locale = (lang === "od" ? "or" : lang) + "-IN";
   const labels =
     localizedStatus[Object.keys(languages).indexOf(lang)].split("|");
@@ -325,26 +419,38 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
     document.title =
-      "KaryaFlow AI · " + (d ? tr[titles[tab]] : tr[5] + " " + tr[6]);
+      "KaryaFlow AI · " + (d ? titleFor(tab) : tr[5] + " " + tr[6]);
     localStorage.lang = lang;
     document.documentElement.dataset.theme = localStorage.theme = light
       ? "light"
       : "dark";
   }, [lang, light, tab, !!d]);
+  function enterWorkspace(session:any) {
+    set(session);
+    go(session?.admin === true ? 12 : 0);
+    show("");
+    reveal(false);
+    if(session){
+      localStorage.toured="1";
+      stepTour(-1);
+    }
+  }
+  useEffect(()=>{
+    if(tab===12 && d && !d.admin) go(0);
+  },[tab,d?.admin]);
   useEffect(() => {
     const timer = setTimeout(() => launching(false), matchMedia("(prefers-reduced-motion: reduce)").matches ? 100 : 980);
     api("state")
       .then((a) => {
-        set(a);
-        if (a) {localStorage.toured="1"; stepTour(-1); choose(a.lang);}
+        enterWorkspace(a);
+        if (a) choose(a.lang);
       })
       .catch(() => fail(true));
     const id = setInterval(() => tick(Date.now()), 1000);
-    window.addEventListener("beforeinstallprompt", (e) => {
-      e.preventDefault();
-      prompt(e);
-    });
-    return () => {clearTimeout(timer); clearInterval(id)};
+    const syncInstall = () => updateInstall(deferredInstall ? "ready" : "idle");
+    window.addEventListener("karya-install", syncInstall);
+    syncInstall();
+    return () => {window.removeEventListener("karya-install",syncInstall); clearTimeout(timer); clearInterval(id)};
   }, []);
   useEffect(() => {
     if (!d || busy) return;
@@ -399,6 +505,7 @@ function App() {
         !window.confirm(tr[148] + " · " + extra.text)
       )
         return;
+      if(op==="reschedule" && !window.confirm(tr[71]+" · "+d.analysis.late)) return;
       const f = new FormData();
       f.append("payload", JSON.stringify({ op, lang, ...extra }));
       if (file && (op === "agent" || op === "upload")) f.append("file", file);
@@ -458,7 +565,7 @@ function App() {
       }
       if (op === "editGoal") remember(undefined);
       if (op === "speak") {
-        if (!a.audio) throw Error(a.provider === "invalid" ? "128" : "79");
+        if (!a.audio) throw Error("79");
         setClip({ audio: a.audio, lang: a.lang });
         setDubLang(a.lang === "hi" ? "te" : "hi");
         await playVoice(a.audio);
@@ -485,7 +592,7 @@ function App() {
           f.append("file", await wav(e.data), "voice.wav");
           const a = await api(dictation === true ? "dictate" : "listen", f);
           set(await api("state"));
-          if (!a.text) throw Error(d.provider === "invalid" ? "128" : "79");
+          if (!a.text) throw Error("79");
           confirmDraft(dictation === true);
           setNote(
             dictation === true
@@ -538,10 +645,7 @@ function App() {
   const tools = (
     <div className="line tools">
       {install &&
-        icon(16, Download, () => {
-          install.prompt();
-          prompt(undefined);
-        })}
+        icon(16, Download, installNow)}
       <label className="line">
         <Globe2 />
         <select
@@ -568,13 +672,14 @@ function App() {
   );
   const warning = err > 0 && (
     <div role="alert" className="warning">
-      {tr[err]}
+      {err===76 && !d && !sign && lang==="en" ? "Incorrect username or password." : tr[err]}
       {d && [75, 79, 130].includes(err) && (
         <button onClick={refreshState}>{tr[75]}</button>
       )}
       {icon(81, X, () => error(0))}
     </div>
   );
+  const deskLabels=["Try example|Ready|Blocked|Prerequisites|Follow-up|Source deadline|Finish with evidence|Completion receipts","ఉదాహరణ చూడండి|సిద్ధం|నిలిచినవి|ముందుగా చేయాల్సినవి|తదుపరి సంప్రదింపు|పత్రంలోని గడువు|ఆధారంతో పూర్తి చేయండి|పూర్తి రసీదులు","उदाहरण आज़माएँ|तैयार|रुके हुए|पहले ज़रूरी काम|फ़ॉलो-अप|दस्तावेज़ की समय सीमा|प्रमाण के साथ पूरा करें|पूर्ति की रसीदें","உதாரணத்தை முயலுங்கள்|தயார்|தடை|முன்பணிகள்|தொடர்பு|ஆவண காலக்கெடு|சான்றுடன் முடி|நிறைவு ரசீதுகள்","ಉದಾಹರಣೆ ಪ್ರಯತ್ನಿಸಿ|ಸಿದ್ಧ|ತಡೆ|ಮೊದಲು ಮಾಡಬೇಕಾದವು|ಮರುಸಂಪರ್ಕ|ದಾಖಲೆಯ ಗಡುವು|ಪುರಾವೆಯೊಂದಿಗೆ ಮುಗಿಸಿ|ಪೂರ್ಣಗೊಂಡ ರಸೀದಿಗಳು","ഉദാഹരണം പരീക്ഷിക്കുക|തയ്യാർ|തടസ്സം|മുൻജോലികൾ|തുടർനടപടി|രേഖയിലെ സമയപരിധി|തെളിവോടെ പൂർത്തിയാക്കുക|രസീതുകൾ","উদাহরণ দেখুন|প্রস্তুত|আটকে আছে|আগের কাজ|ফলো-আপ|নথির সময়সীমা|প্রমাণসহ শেষ করুন|সমাপ্তির রসিদ","उदाहरण पाहा|तयार|अडलेली|आधीची कामे|पाठपुरावा|दस्तऐवजातील मुदत|पुराव्यासह पूर्ण करा|पूर्णत्व पावत्या","ઉદાહરણ જુઓ|તૈયાર|અટકેલ|અગાઉનાં કામ|અનુસરણ|દસ્તાવેજની મુદત|પુરાવા સાથે પૂર્ણ કરો|રસીદો","ਉਦਾਹਰਨ ਅਜ਼ਮਾਓ|ਤਿਆਰ|ਰੁਕੇ|ਪਹਿਲੇ ਕੰਮ|ਫਾਲੋ-ਅੱਪ|ਦਸਤਾਵੇਜ਼ ਦੀ ਮਿਆਦ|ਸਬੂਤ ਨਾਲ ਮੁਕਾਓ|ਰਸੀਦਾਂ","ଉଦାହରଣ ଦେଖନ୍ତୁ|ପ୍ରସ୍ତୁତ|ଅଟକିଛି|ପୂର୍ବ କାମ|ଅନୁସରଣ|ଦସ୍ତାବିଜ ସମୟସୀମା|ପ୍ରମାଣ ସହ ସାରନ୍ତୁ|ରସିଦ"][Object.keys(languages).indexOf(lang)].split("|");
   const guide = guides[Object.keys(languages).indexOf(lang)].split("|");
   function finishTour(){
     localStorage.toured="1";
@@ -604,21 +709,37 @@ function App() {
         <small>{tr[102]} Sarvam AI</small>
       </div>
     );
+  const how=lang==="en"?"How it works":tr[88]+" · "+tr[91];
+  const preview=<div className="productPreview" aria-hidden="true">
+    {logo}
+    <div className="previewGrid">
+      <div>{[28,84,30,105,91].map((n,i)=>{const I=[LayoutGrid,Target,Play,Activity,Sparkles][i];return <b key={n}><I/>{tr[n]}</b>})}</div>
+      <div><h2>{tr[28]}</h2><p>{tr[0]} · {tr[125]}</p>
+      <div className="miniGoal"><Target/><div><small>{tr[84]}</small><b>{guide[1]}</b><i/></div></div>
+      <div className="previewSteps">{[70,71,72,73].map(k=><b key={k}><CircleDot/>{tr[k]}</b>)}</div>
+      <div className="previewFocus"><Timer/><b>{tr[93]}</b><p>{tr[87]}</p></div></div>
+    </div>
+  </div>;
+  if (!d && guest) return (
+    <div className="landing"><header>{logo}{tools}</header><GuestExecution close={()=>setGuest(false)}/></div>
+  );
   if (tour >= 0 && (!d || replay)) return (
     <div className="landing">
       <header>{logo}{tools}</header>
-      <section className="tour" aria-live="polite">
+      <div className="showcase"><section className="tour" aria-live="polite">
         <div className="line"><small>KaryaFlow AI · {numbers(tour+1)} / {numbers(4)}</small>
-          <button className="skipTour" onClick={finishTour}>{guide[7]}</button></div>
-        <progress value={tour+1} max={4}/>
-        <h1>{[tr[5]+" "+tr[6],tr[92],tr[91],tr[15]][tour]}</h1>
-        <p>{[tr[87]+" "+tr[42],guide[9], [84,69,70,71,72,73,3].map(k=>tr[k]).join(" → "),guide[10]][tour]}</p>
-        <div className="examples">{[ [guide[6],tr[40]], [guide[1],guide[2],guide[3]], [tr[28],tr[97]],Object.values(languages)][tour].map(v=><span key={v}>{v}</span>)}</div>
+          <button className="skipTour" onClick={finishTour}>{guide[7]}</button>{!d&&<button onClick={()=>setGuest(true)}>{deskLabels[0]}</button>}</div>
+
+        <h1>{tour===0?<>{tr[5]} <em>{tr[6]}</em></>:[tr[5],tr[91],tr[92],tr[15]][tour]}</h1>
+        <p>{[lang==="en"?"Turn everyday goals into doable steps, in your language.":tr[87]+" "+tr[42],[84,69,70,71,72,73,3].map(k=>tr[k]).join(" → "),guide[9],guide[10]][tour]}</p>
+        <div className="steps" aria-label={numbers(tour+1)+"/4"}>{[0,1,2,3].map(n=><i key={n} className={n<=tour?"filled":""}/>)}</div>
+        <div className="benefits" key={tour}>{[[guide[0],tr[87],tr[105]],[guide[1],guide[2],guide[3]],[tr[70],tr[72],tr[73]],[tr[21],tr[94],tr[24]]][tour].map((v,i)=>{const I=[CalendarDays,Zap,ChartNoAxesCombined][i];return <div key={v}><I/><div><b>{v}</b><p>{[[tr[28],tr[40],tr[83]],[tr[108],tr[30],tr[106]],[tr[69],tr[71],tr[3]],[tr[19],tr[122],tr[15]]][tour][i]}</p></div></div>})}</div>
+        <div className="examples">{[ [guide[6],tr[40]], [tr[28],tr[97]], [guide[1],guide[2],guide[3]],Object.values(languages)][tour].map(v=><span key={v}>{v}</span>)}</div>
         <div className="line">
           {tour>0 ? <button onClick={()=>stepTour(tour-1)}>{tr[55]}</button> : !d && <button onClick={()=>{finishTour();signup(false)}}>{tr[8]}</button>}
-          <button className="primary" onClick={()=>tour===3?finishTour():stepTour(tour+1)}>{tour===3?guide[8]:tr[56]}</button>
+          <button className="primary" onClick={()=>tour===3?finishTour():stepTour(tour+1)}>{tour===3?guide[8]:tr[56]} <ArrowRight/></button>
         </div>
-      </section>
+      </section>{preview}</div>
     </div>
   );
   if (!d)
@@ -635,10 +756,12 @@ function App() {
             </small>
             <h1>
               {tr[5]}
-              <br />
+              {" "}
               <em>{tr[6]}</em>
             </h1>
-            <p>{tr[87]}</p>
+            <p>{lang==="en"?"Plan your day, work through blockers and finish what matters.":tr[87]}</p>
+            <div className="line"><button className="soft" onClick={()=>setGuest(true)}>{deskLabels[0]}</button>
+            <button onClick={()=>{reveal(false);stepTour(0)}}>{how}<ArrowRight/></button></div>{preview}
           </section>
           <form
             className="auth card"
@@ -654,7 +777,8 @@ function App() {
               work(async () => {
                 await api("auth", { ...fields, register: sign });
                 const a = await api("state");
-                set(a);
+                if(!a) throw Error("76");
+                enterWorkspace(a);
                 if (sign || sessionStorage.manual === "yes") {
                   if (a.lang !== lang) {
                     const f = new FormData();
@@ -692,10 +816,11 @@ function App() {
                 <input
                   name="password"
                   autoComplete={sign ? "new-password" : "current-password"}
-                  type="password"
+                  type={showPass?"text":"password"}
                   maxLength={128}
                   placeholder={tr[11]}
                 />
+                <button className="eye" type="button" aria-pressed={showPass} aria-label={lang==="en"?(showPass?"Hide password":"Show password"):tr[10]+" · "+tr[125]} onClick={()=>reveal(!showPass)}>{showPass?<EyeOff/>:<Eye/>}</button>
               </div>
             </label>
             {warning}
@@ -706,7 +831,7 @@ function App() {
             <button
               type="button"
               onClick={() => {
-                signup(!sign);
+                reveal(false);signup(!sign);
                 error(0);
               }}
             >
@@ -738,6 +863,8 @@ function App() {
     const date = day(time - (6 - i) * 86400000);
     return {
       date: fmt(date, { weekday: "short" }),
+      [tr[83]]: d.sessions.filter((session:any)=>session.start.startsWith(date)).reduce((sum:number,f:any)=>sum+Math.max(0,Math.floor(((Math.min(time,Date.parse(f.paused||f.ended||f.end))-Date.parse(f.start))/1000-(f.gap||0))/60)),0),
+      [tr[36]]:tasks.filter(t=>t.start.startsWith(date)).reduce((n,t)=>n+t.delays,0),
       [tr[32]]: tasks.filter((t) => t.done.startsWith(date)).length,
     };
   });
@@ -782,7 +909,7 @@ function App() {
         <button
           title={tr[51]}
           aria-label={tr[51]}
-          disabled={!!t.done}
+          disabled={!!t.done || d.desk?.rows?.find((r:any)=>r.id===t.id)?.blocked}
           onClick={() => run("complete", { id: t.id })}
         >
           {t.done ? <CheckCircle2 /> : <span className="circle" />}
@@ -790,6 +917,8 @@ function App() {
         <div className="grow">
           {t.parent && <p>↳ {tasks.find((v) => v.id === t.parent)?.title}</p>}
           <b>{t.title}</b>
+          {t.deadline && <small className="due">{tr[121]} · {t.deadline}</small>}
+          {tab===2 && !t.done && open.some(v=>v.id!==t.id&&v.start<t.end&&v.end>t.start)&&<small className="bad">{tr[77]}</small>}
           <p>
             {fmt(t.start)} · {numbers(t.minutes)} {tr[45]} · →{" "}
             {fmt(t.end, { hour: "numeric", minute: "2-digit" })} ·{" "}
@@ -804,7 +933,7 @@ function App() {
         <div className="line actions">
           {!t.done && (
             <>
-              {icon(30, Play, () => run("focus", { id: t.id }), !!left)}
+              {icon(30, Play, () => run("focus", { id: t.id }), !!left || d.desk?.rows?.find((r:any)=>r.id===t.id)?.blocked)}
               {tab === 1 && (
                 <>
                   {icon(24, Globe2, () => translateText(t.title))}
@@ -840,15 +969,15 @@ function App() {
     if (r === "No explicit deadlines found.") return tr[61];
     return r;
   };
-  const method = (h: any) => (h.method.startsWith("Local") ? tr[66] : h.method);
+  const method = (h: any) => (h.method.startsWith("Local") ? tr[66] : tr[91]);
   const workflow = last && (
     <div className="flow">
       {last.trace.filter((v:string)=>v.startsWith("Deadline conflicts")).map((v:string)=><div key={v}>{tr[77]} · {v.split("·").pop()}</div>)}
       {last.trace.filter((v:string)=>!v.startsWith("Deadline conflicts")).map((s: string, i: number) => (
-        <div key={i} className={s.includes("skipped") ? "skip" : ""}>
-          {s.includes("skipped") ? "–" : <Check />}
-          {tr[[67, 68, 69, 70, 71, 72, 73, 3][i]]}
-        </div>
+        <button key={i} className={s.includes("skipped")?"skip":""} onClick={()=>change([4,7,8,5,2,1,4,3][i])}>
+          {s.includes("skipped") ? "–" : d.pending && i>=5 ? <Clock3/> : <Check/>}
+          {tr[[67,68,69,70,71,72,73,3][i]]}
+        </button>
       ))}
     </div>
   );
@@ -885,6 +1014,7 @@ function App() {
       sort === 46 ? b.priority - a.priority : a.end.localeCompare(b.end),
     );
   const change = (i: number) => {
+    if(i===12 && !d.admin) return;
     go(i);
     show("");
     window.scrollTo(0, 0);
@@ -968,7 +1098,7 @@ function App() {
           <b className="grow">{tr[operations[e.op] || 72]}</b>
           <span>
             {tr[e.status === "pending" ? 148 : e.status === "ok" ? 32 : 75]}{" "}
-            {Number(e.status) > 0 ? "HTTP " + e.status : ""}
+
           </span>
         </div>
         <p>
@@ -993,16 +1123,22 @@ function App() {
         )}
       </div>
     ));
+  const todayTasks=tasks.filter(t=>t.start.startsWith(today));
+  const finished=todayTasks.filter(t=>t.done).length;
+  const percentDone=todayTasks.length?Math.round(100*finished/todayTasks.length):0;
+  const startFocus=<button className="primary" disabled={!!left} onClick={()=>run("focus",{minutes:a.minutes})}><Play/>{lang==="en"?"Start focus":tr[30]} · {numbers(Math.min(a.next?.minutes||25,a.minutes))} {tr[45]}</button>;
+  const spotlight=<section className="card spotlight"><b><Target/>{lang==="en"?"Next best action":tr[40]}</b><h2>{a.next?.title||tr[87]}</h2><p>{a.next?fmt(a.next.start)+" · "+tr[46]+" "+numbers(a.next.priority):tr[42]}</p>{startFocus}
+  {a.next && icon(27,Volume2,()=>run("speak",{text:a.next.title}))}</section>;
   const trend = (
-    <section className="card">
-      <h2>
-        {tr[32]} · {tr[62]}
+    <section className="card weekly">
+      <h2><ChartNoAxesCombined/> {lang==="en"?"Weekly progress":tr[32]+" · "+tr[62]}
       </h2>
-      <ResponsiveContainer width="100%" height={166}>
-        <BarChart data={chart}>
+      <div className="line series">{[32,83,36].map(k=><button key={k} aria-pressed={series===k} onClick={()=>setSeries(k)}>{tr[k]}</button>)}</div>
+      <ResponsiveContainer width="100%" height={238}>
+        <BarChart data={chart} margin={{top:20,right:8,left:0,bottom:0}}><CartesianGrid vertical={false} stroke="var(--border)"/><YAxis width={28} allowDecimals={false} tick={{fill:"var(--muted)"}}/>
           <XAxis dataKey="date" tick={{ fill: "var(--muted)", fontSize: 12 }} />
           <Tooltip contentStyle={{ background: "var(--bg)" }} />
-          <Bar dataKey={tr[32]} fill="#6264c8" radius={[4, 4, 0, 0]} />
+          <Bar dataKey={tr[series]} fill={series===83?"var(--cyan)":"var(--violet)"} maxBarSize={42} radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </section>
@@ -1029,6 +1165,79 @@ function App() {
       .slice(0, 500);
   const translateText = (text: string) =>
     run("translate", { text: text.slice(0, 950) }).then(() => change(5));
+  const audioTools = (                              <>
+                                <p>
+                                  {tr[27]} → {tr[15]} → {tr[24]}
+                                </p>
+                                {clip && !d.studioPending && (
+                                  <select
+                                    value={dubLang}
+                                    aria-label={tr[15]}
+                                    onChange={(e) => setDubLang(e.target.value)}
+                                  >
+                                    {Object.entries(languages).map(
+                                      ([code, name]) => (
+                                        <option
+                                          key={code}
+                                          value={code}
+                                          disabled={code === clip.lang}
+                                        >
+                                          {name}
+                                        </option>
+                                      ),
+                                    )}
+                                  </select>
+                                )}
+                                <button
+                                  className="soft"
+                                  disabled={
+                                    !d.studioPending && (!clip || clip.lang === dubLang)
+                                  }
+                                  onClick={() =>
+                                    work(async () => {
+                                      if (
+                                        !d.studioPending &&
+                                        !window.confirm(
+                                          tr[24]+" · "+tr[145],
+                                        )
+                                      )
+                                        return;
+                                      const data = new FormData();
+                                      if (!d.studioPending) {
+                                        data.append("source", clip.lang);
+                                        data.append("target", dubLang);
+                                        data.append(
+                                          "file",
+                                          new Blob(
+                                            [
+                                              Uint8Array.from(
+                                                atob(clip.audio),
+                                                (c: string) => c.charCodeAt(0),
+                                              ),
+                                            ],
+                                            { type: "audio/wav" },
+                                          ),
+                                          "revision.wav",
+                                        );
+                                      }
+                                      const response = await api(
+                                        "studio",
+                                        data,
+                                      );
+                                      set(response);
+                                      if (response.audio)
+                                        await playVoice(response.audio);
+                                    })
+                                  }
+                                >
+                                  {d.studioPending ? tr[89] : tr[24]}
+                                </button>
+                                {!clip && !d.studioPending && (
+                                  <button onClick={() => change(5)}>
+                                    {tr[91]}
+                                  </button>
+                                )}
+                              </>);
   const provider = d.provider !== "configured" && (
     <p className="offline">
       {tr[66]} · Sarvam AI · {tr[d.provider === "invalid" ? 128 : 79]}
@@ -1044,18 +1253,25 @@ function App() {
       <aside>
         {logo}
         <nav>
-          {routes.map((i) => {
+          {d.admin && tab===12 && <>
+            <button className="active" data-tab={12} onClick={()=>document.querySelector(".admin")?.scrollIntoView()}><Activity/><span>Administration</span></button>
+            <button onClick={()=>document.querySelector(".admin .insights")?.scrollIntoView({block:"center"})}><ChartNoAxesCombined/><span>Analytics</span></button>
+            <button onClick={()=>{const el=document.querySelector<HTMLDetailsElement>(".system-events");if(el){el.open=true;el.scrollIntoView({block:"center"})}}}><Activity/><span>System activity</span></button>
+            <button onClick={()=>document.querySelector(".tablewrap")?.scrollIntoView({block:"center"})}><UserRound/><span>Accounts</span></button>
+            <button onClick={()=>document.querySelector(".hub")?.scrollIntoView()}><Layers3/><span>{tr[98]}</span></button>
+          </>}
+          {(d.admin?(tab===12?[0]:[12,...routes]):routes).map((i) => {
             const I = glyphs[i];
             return (
               <button
                 key={i}
                 data-tab={i}
-                title={tr[titles[i]]}
+                title={titleFor(i)}
                 className={tab === i ? "active" : ""}
                 onClick={() => change(i)}
               >
                 <I />
-                <span>{tr[titles[i]]}</span>
+                <span>{tab===12 && i===0 ? tr[74] : titleFor(i)}</span>
               </button>
             );
           })}
@@ -1083,7 +1299,7 @@ function App() {
               onClick={() => change(i)}
             >
               <I />
-              {tr[titles[i]]}
+              {titleFor(i)}
             </button>
           );
         })}
@@ -1095,7 +1311,7 @@ function App() {
             innerWidth < 981 ? show("nav") : toggle(!thin),
           )}
           <span className="crumb">{tr[74]} /</span>
-          <b>{tr[titles[tab]]}</b>
+          <b>{titleFor(tab)}</b>
           {tools}
           {icon(75, RotateCw, refreshState, refreshing || busy)}
           {icon(137, Bell, () => show(menu === "events" ? "" : "events"))}
@@ -1157,7 +1373,7 @@ function App() {
               {icon(31, Square, () => run("stop"))}
             </div>
           )}
-          <div className="page" key={tab}>
+          <div className={"page view"+tab} key={tab}>
             {refreshing ? (
               <div
                 className={"skeleton sk" + tab}
@@ -1179,13 +1395,13 @@ function App() {
             ) : (
               <>
                 {tab !== 0 && tab !== 1 && tab !== 3 && (
-                  <h1 className="heading">{tr[titles[tab]]}</h1>
+                  <h1 className="heading">{titleFor(tab)}</h1>
                 )}
                 {[0, 5, 7].includes(tab) && (
                   <>
                     {" "}
                     {tab === 0 && (
-                      <div className="line heading">
+                      <div className="line heading welcome">
                         <div className="grow">
                           <small>
                             {fmt(day(time), {
@@ -1196,7 +1412,7 @@ function App() {
                             · IST
                           </small>
                           <h1>
-                            {tr[103]}, {d.name}
+                            {lang==="en"?["Good morning","Good afternoon","Good evening"][Number(new Date(time+19800000).getUTCHours()>=12)+Number(new Date(time+19800000).getUTCHours()>=17)]:tr[103]}, {d.name}
                           </h1>
                         </div>
                         {add()}
@@ -1288,7 +1504,7 @@ function App() {
                               })
                             }
                           >
-                            <ArrowUp />
+                            {lang==="en"&&tab===0?"Plan":null}<ArrowRight />
                           </button>
                         </div>
                         {tab !== 7 && <details className="quick">
@@ -1306,12 +1522,12 @@ function App() {
                           </button>
                         )}
                         {(file || doc) && (
-                          <div className="line">
+                          <div className="line attached">
                             <FileText />
                             {file?.name || doc.name}
                             {!file &&
                               " · " +
-                                (doc.source === "Local" ? tr[66] : doc.source)}
+                                (doc.source === "Local" ? tr[66] : tr[94])}
                             {icon(26, X, () =>
                               file ? attach(undefined) : run("removeDoc"),
                             )}
@@ -1319,15 +1535,15 @@ function App() {
                         )}
                       </div>
                     </section>
+                    {tab===5 && (clip || d.studioPending) && <div className="card line">{audioTools}</div>}
                     {note && (
                       <section className="card">
                         <b>Dictate · {tr[122]}</b>
                         <p>{note}</p>
                       </section>
                     )}
-                    {provider}
                     {output?.reply && (
-                      <section className="card">
+                      <section className="card response">
                         <small>
                           {method(output)} · {output.source}{" "}
                           {output.source &&
@@ -1346,26 +1562,31 @@ function App() {
                             onClick={()=>{if(window.confirm(tr[29]+" · "+v)) run("add",{text:v.trim().slice(0,240)})}}>
                             + {v.slice(0,100)}
                           </button>)}
+                        {output.reply && <button className="soft" onClick={()=>{
+                          const link=document.createElement("a");
+                          link.href=URL.createObjectURL(new Blob([receipt(output)],{type:"text/plain;charset=utf-8"}));
+                          link.download="KaryaFlow-result.txt";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500)
+                        }}>{tr[54]} · {tr[135]}</button>}
                         {output.improvement && (
-                          <p>Gemma 4 · {output.improvement}</p>
+                          <p>{output.improvement}</p>
                         )}
                         {!!output.matches && (
                           <p>
-                            EmbeddingGemma · {tr[3]} × {output.matches}
+                            {tr[3]} × {output.matches}
                           </p>
                         )}
                         {output.decision?.priority && (
                           <p>
-                            Sarvam Prism · {tr[46]} {output.decision.priority} ·{" "}
+                            {tr[46]} {output.decision.priority} ·{" "}
                             {tr[35]} {output.decision.risk} · {tr[73]}{" "}
                             {output.decision.coverage}
                           </p>
                         )}
-                        {tab !== 0 &&
+                        {tab !== 0 && tab!==5 &&
                           tasks
                             .filter((t) => output.ids?.includes(t.id))
                             .map(row)}
-                        {last === output && workflow}
+                        {tab!==5 && last === output && workflow}
                       </section>
                     )}
                     {tab === 5 && (
@@ -1395,6 +1616,13 @@ function App() {
                           </button>
                           <button onClick={() => change(3)}>{tr[58]}</button>
                         </div>
+                        <section className="card goals"><div className="line"><h2 className="grow"><ListTodo/>{tr[28]}</h2><button onClick={()=>change(2)}>{tr[2]} <ArrowRight/></button></div>
+                          {!open.length && empty()}
+                          {Array.from(new Set(open.map(t=>t.deadline||""))).sort().map(due=>{
+                            const group=open.filter(t=>(t.deadline||"")===due);
+                            return <section className="goalGroup" key={due}><div className="line"><b className="grow">{due?tr[121]+" · "+due:tr[82]}</b><small>{group.reduce((n,t)=>n+t.minutes,0)} {tr[45]}</small></div>{group.map(row)}</section>
+                          })}
+                        </section>
                         {history.length
                           ? history.map((h: any) => (
                               <section className="card entry" key={h.i}>
@@ -1430,7 +1658,7 @@ function App() {
                             <>
                               <p>
                                 {doc.name} ·{" "}
-                                {doc.source === "Local" ? tr[66] : doc.source}
+                                {doc.source === "Local" ? tr[66] : tr[94]}
                               </p>
                               <div className="reply preview">{doc.text}</div>
                             </>
@@ -1476,7 +1704,29 @@ function App() {
                     )}
                   </>
                 )}
-                {(tab === 0 || tab === 8) && (
+                {tab===0 && <div className="dashboard">
+                  <div className="stats pulse">{spotlight}
+                    <section className="card metric"><b><CheckCircle2/>{tr[0]}</b><strong>{finished}/{todayTasks.length}</strong><div className="meter" style={{background:"conic-gradient(var(--violet) "+percentDone+"%,var(--border) 0)"}}><b>{percentDone}%</b></div><small>{tr[32]}</small></section>
+                    <section className="card metric"><b><Timer/>{tr[30]}</b><strong>{numbers(a.focus)} <small>{tr[45]}</small></strong><button onClick={()=>change(6)}>{tr[93]} <ArrowRight/></button></section>
+                    <section className="card metric"><b><Activity/>{tr[35]}</b><strong style={{color:a.risk>=60?"var(--red)":"var(--cyan)"}}>{a.risk}<small>/100</small></strong><button onClick={()=>change(8)}>{tr[33]} · {a.late}<ArrowRight/></button></section>
+                  </div>
+                  <div className="agendaGrid"><div>
+                    <section className="card schedule"><div className="line"><h2 className="grow"><CalendarDays/>{lang==="en"?"Today’s schedule":tr[0]}</h2><button onClick={()=>{pick(today);change(2)}}>{tr[2]} <ArrowRight/></button></div>
+                    {todayTasks.length?todayTasks.map(t=><div key={t.id} className={"timeRow "+(t.id===a.next?.id?"current":"")}><time>{t.start.slice(11,16)} – {t.end.slice(11,16)}</time>{row(t)}</div>):empty()}</section>
+                    <section className="card next recovery"><b><Zap/>{tr[38]}</b><span>{tr[33]} · {a.late} · {tr[36]} · {a.delays}</span>
+                    {a.late>0 && <button onClick={()=>run("reschedule")}><RotateCw/>{tr[71]}</button>}
+                    <label className="line" title={tr[39]}><input type="checkbox" checked={!!d.auto} onChange={()=>run("auto")}/>{tr[44]}</label>
+                    <button onClick={()=>run("report")}><ChartNoAxesCombined/>{tr[37]}</button></section>
+                  </div>{trend}</div>
+                  <div className="split"><section className="card"><h2>{tr[82]} · {open.length}</h2>{open.slice(0,5).map(t=><button className="pendingLink" key={t.id} onClick={()=>change(1)}>{t.title}<small>{t.deadline||fmt(t.end)}</small></button>)}{!open.length&&empty()}</section><section className="card"><h2>{tr[97]}</h2>{events.length?ops(events.slice(0,3)):empty(64)}</section></div>
+                </div>}
+                {tab===5 && <div className="agentRail">
+                  <section className="card"><h2><Layers3/>{tr[97]}</h2>
+                  {busy?<p role="status">{tr[stages[stage]||18]}…</p>:events[0]&&Number(events[0].status)>0?ops(events.slice(0,1)):last?<details open><summary>{tr[63]} · {fmt(last.at)}</summary>{workflow}</details>:empty(64)}
+                  <button onClick={()=>change(4)}>{tr[4]} <ArrowRight/></button></section>{spotlight}
+                  <section className="card"><h2>{titleFor(9)}</h2><p>{tr[82]} · {open.length}</p><button onClick={()=>change(9)}>{deskLabels[4]} · {deskLabels[7]} <ArrowRight/></button></section>
+                </div>}
+                {tab===8 && (
                   <>
                     <div className="stats">
                       {stats.map(([k, n, I]: any) => (
@@ -1498,16 +1748,10 @@ function App() {
                     <div className="split">
                       <section className="card">
                         <div className="line">
-                          <h2 className="grow">{tab === 0 ? tr[0] : tr[28]}</h2>
+                          <h2 className="grow">{tr[28]}</h2>
                           {icon(1, ArrowRight, () => go(1))}
                         </div>
-                        {(tab === 0
-                          ? tasks.filter((t) => t.start.startsWith(today))
-                          : open
-                        ).map(row)}
-                        {!(tab === 0
-                          ? tasks.some((t) => t.start.startsWith(today))
-                          : open.length) && empty()}
+                        {open.length?open.map(row):empty()}
                         <div className="line">
                           <b>
                             {tr[105]} · {numbers(ratio)}%
@@ -1598,12 +1842,6 @@ function App() {
                           : empty()}
                       </section>
                     </div>
-                    {tab === 0 ? (
-                      <section className="card">
-                        <h2>{tr[97]}</h2>
-                        {events.length ? ops(events.slice(0, 3)) : empty(64)}
-                      </section>
-                    ) : (
                       <div className="split">
                         {sessions}
                         <section className="card">
@@ -1626,7 +1864,6 @@ function App() {
                           {last?.reply && <p>{receipt(last)}</p>}
                         </section>
                       </div>
-                    )}
                   </>
                 )}
                 {tab === 1 && (
@@ -1635,6 +1872,7 @@ function App() {
                       <h1 className="grow">{tr[92]}</h1>
                       {add()}
                     </div>
+
                     <div className="line filters">
                       <input
                         placeholder={tr[57]}
@@ -1844,6 +2082,7 @@ function App() {
                         .map((t) => (
                           <div key={t.id} className="line entry">
                             <b>{t.title}</b>
+
                             {tr[status(t)]} · {t.minutes} {tr[45]}{" "}
                             {t.done && t.done <= t.end && tr[144]}
                           </div>
@@ -1910,7 +2149,7 @@ function App() {
                             ? tr[116]
                             : tr[30]}
                       </h2>
-                      <div className="clock">
+                      <div className="clock" style={{"--arc":left?Math.min(100,100*left/Math.max(1,(Date.parse(f.end)-Date.parse(f.start))/1000))+"%":"100%"} as React.CSSProperties}>
                         {timer(left || remaining || duration * 60)}
                       </div>
                       {left ? (
@@ -2003,8 +2242,19 @@ function App() {
                     {sessions}
                   </div>
                 )}
-                {tab === 9 && (
+                {tab === 9 && <>
+                  {d.undoId && <button disabled={busy} onClick={()=>{if(window.confirm("Undo last schedule change?"))run("undo",{id:d.undoId})}}><RotateCw/> Undo last schedule change</button>}
+                  <div className="line"><button className="soft" onClick={()=>{
+                    const body=tasks.map(t=>[t.done?"✓":"□",t.start,t.title,t.deadline||""].join(" ")).join("\n");
+                    const link=document.createElement("a");
+                    link.href=URL.createObjectURL(new Blob([body],{type:"text/plain;charset=utf-8"}));
+                    link.download="KaryaFlow-plan.txt";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+                  }} disabled={!tasks.length}>{tr[54]} · {tr[28]}</button><a href="/api/calendar">{tr[54]} · {tr[2]}</a></div>
+                  <TaskExport tasks={tasks}/><ExecutionDesk labels={deskLabels} title={titleFor(9)} key={lang} data={d} onChange={set} disabled={busy}/>
+                </>}
+                {tab === 12 && d.admin && (
                   <>
+                    <AdminOverview/>
                     {provider}
                     <small>{tr[145]}</small>
                     <div className="hub">
@@ -2098,7 +2348,7 @@ function App() {
                             </h3>
                             <p>
                               {tr[65]} · {numbers(v?.success || 0)}　{tr[126]} ·{" "}
-                              {numbers(v?.failed || 0)}
+                              {numbers(v?.failed || 0)} {v?.latencyMs!=null && <small> · {numbers(v.latencyMs)} ms</small>}
                             </p>
                             <p>
                               {tr[142]} ·{" "}
@@ -2127,79 +2377,7 @@ function App() {
                                 · HTTPS · README.md
                               </p>
                             ) : k === "Content Studio" ? (
-                              <>
-                                <p>
-                                  {tr[27]} → {tr[15]} → {tr[127]}
-                                </p>
-                                {clip && !v?.job && (
-                                  <select
-                                    value={dubLang}
-                                    aria-label={tr[15]}
-                                    onChange={(e) => setDubLang(e.target.value)}
-                                  >
-                                    {Object.entries(languages).map(
-                                      ([code, name]) => (
-                                        <option
-                                          key={code}
-                                          value={code}
-                                          disabled={code === clip.lang}
-                                        >
-                                          {name}
-                                        </option>
-                                      ),
-                                    )}
-                                  </select>
-                                )}
-                                <button
-                                  className="soft"
-                                  disabled={
-                                    !v?.job && (!clip || clip.lang === dubLang)
-                                  }
-                                  onClick={() =>
-                                    work(async () => {
-                                      if (
-                                        !v?.job &&
-                                        !window.confirm(
-                                          "Content Studio · " + tr[145],
-                                        )
-                                      )
-                                        return;
-                                      const data = new FormData();
-                                      if (!v?.job) {
-                                        data.append("source", clip.lang);
-                                        data.append("target", dubLang);
-                                        data.append(
-                                          "file",
-                                          new Blob(
-                                            [
-                                              Uint8Array.from(
-                                                atob(clip.audio),
-                                                (c: string) => c.charCodeAt(0),
-                                              ),
-                                            ],
-                                            { type: "audio/wav" },
-                                          ),
-                                          "revision.wav",
-                                        );
-                                      }
-                                      const response = await api(
-                                        "studio",
-                                        data,
-                                      );
-                                      set(response);
-                                      if (response.audio)
-                                        await playVoice(response.audio);
-                                    })
-                                  }
-                                >
-                                  {v?.job ? tr[89] : tr[127]}
-                                </button>
-                                {!clip && !v?.job && (
-                                  <button onClick={() => change(5)}>
-                                    {tr[91]}
-                                  </button>
-                                )}
-                              </>
+audioTools
                             ) : (
                               <button
                                 className="soft"
@@ -2235,36 +2413,30 @@ function App() {
                   </>
                 )}
                 {tab === 10 && (
-                  <div className="card settings">
+                  <div className="card settings"><small>{tr[147]}</small>
                     <h2>{d.name}</h2>
                     <p>{tr[141]}</p>
-                    {tools}
+                    <section><h3>{tr[14]} · {tr[15]}</h3>{tools}</section>
                     <button onClick={() => run("memory")}>
                       {tr[3]} {d.memory ? "✓" : "–"}
                     </button>
                     <button onClick={() => run("auto")}>
                       {tr[38]} {d.auto ? "✓" : "–"}
                     </button>
-                    <button className="reviewTour" onClick={()=>{replayTour(true);stepTour(0)}}>{tr[88]} · KaryaFlow AI</button>
-                    <button onClick={() => change(11)}>{tr[100]}</button>
+                    <button className="reviewTour" onClick={()=>{replayTour(true);stepTour(0)}}>{how}</button>
+                    <button onClick={install ? installNow : () => change(11)}>{tr[100]}</button>
                     <button onClick={logOut}>{tr[13]}</button>
                   </div>
                 )}
                 {tab === 11 && (
                   <div className="card">
                     <h2>KaryaFlow AI · PWA</h2>
-                    <p>{tr[129]}</p>
-                    {install && (
-                      <button
-                        className="primary"
-                        onClick={() => {
-                          install.prompt();
-                          prompt(undefined);
-                        }}
-                      >
-                        {tr[100]}
-                      </button>
-                    )}
+                    <div role="status" data-install={isInstalled?"installed":install?"ready":installation}>
+                      {isInstalled ? "✓ Installed" : install ?
+                        <button className="primary" onClick={installNow}>{tr[100]}</button> :
+                        installation==="accepted" || installation==="waiting" ? <progress/> :
+                        <><p>{tr[129]}</p>{(/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1)) && <p>Safari → Share → Add to Home Screen</p>}</>}
+                    </div>
                   </div>
                 )}
               </>
@@ -2391,4 +2563,4 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(<App />);
 if ("serviceWorker" in navigator && location.port !== "5173")
-  navigator.serviceWorker.register("/sw.js");
+  navigator.serviceWorker.register("/sw.js",{updateViaCache:"none"}).catch(()=>console.warn("Offline shell unavailable"));

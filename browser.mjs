@@ -19,8 +19,8 @@ p.on("response", (r) => {
 });
 const click = (s) => p.locator(s).first().click();
 const shot = async (name) => {
-  await p.waitForTimeout(450);
-  await p.screenshot({ path: "assets/" + name + ".png" });
+  await p.waitForTimeout(260);
+  await p.screenshot({ path: "assets/" + name + ".png",fullPage:true });
 };
 const width = async (w) =>
   p.setViewportSize({
@@ -53,8 +53,15 @@ try {
   await p.waitForSelector(".loading");
   const start=Date.now();
   await p.waitForSelector(".tour");
+  await shot("tour");
   assert.ok(Date.now()-start >= 600);
   await p.emulateMedia({ reducedMotion: "reduce" });
+  await click(".tour .line:first-child button:last-child");
+  await shot("guest");
+  await p.fill(".guest-desk input","Sample work");
+  await click(".guest-desk .primary");
+  assert.match(await p.innerText(".guest-desk"),/1 of 3/);
+  await click(".guest-desk button");
   await width(390);
   for(const code of ["te","hi","ta","kn","ml","bn","mr","gu","pa","od","en"]){
     await p.selectOption("select",code);
@@ -68,7 +75,22 @@ try {
   console.log("splash and 11 mobile tours passed");
   await width(1440);
   await p.waitForSelector(".auth");
-  await shot("signin");
+  for(const w of [360,390,768,1024,1440]){await width(w);await overflow()}
+  for(const form of ["register","signin"]){
+    await shot(form);
+    const field=p.locator("[name=password]");
+    assert.equal(await field.getAttribute("type"),"password");
+    await field.fill("visibility-only");
+    await p.locator(".eye").focus();
+    await p.keyboard.press("Enter");
+    assert.equal(await field.getAttribute("type"),"text");
+    await click(".eye");
+    assert.equal(await field.getAttribute("type"),"password");
+    assert.equal(await field.inputValue(),"visibility-only");
+    await field.fill("");
+    await click(".auth button[type=button]:not(.eye)");
+  }
+  console.log("password visibility and auth widths passed");
   await width(390);
   await overflow();
   await p.fill("[name=name]", name);
@@ -171,25 +193,52 @@ try {
   await act(".heading button");
   await act(".overlay button:first-child");
   await tab(9);
-  assert.equal(await p.locator(".hub section").count(), 11);
-  for (const w of [1920, 1366, 820]) {
+  await p.waitForSelector(".desk");
+  assert.equal(await p.locator("[data-tab='12'],.hub").count(),0);
+  await shot("execution-desk");
+  await click(".desk-tabs button:nth-child(2)");
+  await p.fill(".desk-fields input:first-of-type:not([type=date])","Reviewer");
+  await p.fill(".desk-form textarea","Please review the outline.");
+  await actDesk();
+  async function actDesk(){
+    const response=p.waitForResponse(r=>r.url().endsWith("/api/execution"));
+    await click(".desk-form .primary");
+    assert.equal((await response).status(),200);
+    await p.waitForSelector(".desk pre");
+  }
+  await shot("follow-up");
+  await click(".task-export summary");
+  for(const format of ["csv","md"]){
+    await p.selectOption(".task-export select",format);
+    const download=p.waitForEvent("download");
+    await click(".task-export button");
+    assert.equal((await download).suggestedFilename(),"KaryaFlow."+format);
+    assert.ok((await p.innerText(".task-export pre")).length>0);
+  }
+  await click(".task-export summary");
+  for (const w of [360,390,768,1024,1440]) {
     await width(w);
     for (let i = 0; i < 12; i++) {
       await tab(i);
       await overflow();
+      if(w===1440) await shot("screen-"+i);
+      if(w===360 && [0,5,9].includes(i)) await shot("compact-"+i);
     }
   }
   await tab(0);
   await click('header [title="Try again"]');
   await p.waitForSelector(".stats");
-  await click("header [title=Theme]");
+  await click(".series button:nth-child(2)");
+  assert.equal(await p.getAttribute(".series button:nth-child(2)","aria-pressed"),"true");
+  await click(".series button:first-child");
+  await click("header [title=Theme]");await shot("dark");
   await width(390);
   for (const i of [4, 3, 2, 1, 0]) {
     await tab(i);
     await overflow();
   }
   console.log(
-    "timer, completion, edit, calendar, approvals, memory, hub, responsive light mode passed",
+    "timer, completion, edit, calendar, approvals, memory, desk, responsive light mode passed",
   );
   await act(".next button:has(svg.lucide-chart-no-axes-combined)");
   await p.locator(".reply").waitFor();
@@ -207,7 +256,25 @@ try {
   await p.fill("[name=password]", password);
   await click(".auth .primary");
   await p.waitForSelector(".command");
+  assert.equal(await p.locator('[data-tab="12"],.hub').count(),0);
+  assert.equal((await p.request.get("http://127.0.0.1:8011/api/admin")).status(),403);
   await p.evaluate(async () => !!(await navigator.serviceWorker.ready));
+  await tab(11);
+  for(const outcome of ["dismissed","accepted"]){
+    await p.evaluate(outcome=>{
+      const event=new Event("beforeinstallprompt",{cancelable:true});
+      event.prompt=()=>{window.promptCount=(window.promptCount||0)+1};
+      event.userChoice=Promise.resolve({outcome});
+      if(window.dispatchEvent(event))throw Error("Prompt not retained");
+    },outcome);
+    await click("[data-install=ready] button");
+    await p.waitForSelector("[data-install="+outcome+"]");
+  }
+  assert.equal(await p.evaluate(()=>window.promptCount),2);
+  await p.evaluate(()=>window.dispatchEvent(new Event("appinstalled")));
+  await p.waitForSelector("[data-install=installed]");
+  console.log("Synthetic install lifecycle passed");
+  await shot("install-simulated");
   await p.context().setOffline(true);
   await p.reload();
   await p.waitForSelector(".loading .primary");
@@ -215,9 +282,54 @@ try {
   await click(".loading .primary");
   await p.waitForSelector(".command");
   assert.equal(await p.getAttribute("html", "data-theme"), "dark");
+  const admin=await browser.newPage({viewport:{width:1440,height:970}});
+  admin.on("pageerror",e=>errors.push(e.message));
+  await admin.goto("http://127.0.0.1:8011");
+  await admin.click(".tour .line:last-child button:first-child");
+  await admin.fill("[name=name]",process.env.KARYA_ADMIN_USERS);
+  await admin.fill("[name=password]",crypto.randomUUID());
+  const rejected=admin.waitForResponse(r=>r.url().endsWith("/api/auth"));
+  await admin.click(".auth .primary");
+  assert.equal((await rejected).status(),401);
+  await admin.waitForSelector(".auth [role=alert]");
+  assert.equal(await admin.locator(".admin").count(),0);
+  await admin.fill("[name=password]",process.env.QA_ADMIN_PASSWORD);
+  await admin.click(".auth .primary");
+  await admin.waitForSelector(".admin table");
+  await admin.reload();
+  await admin.waitForSelector(".admin table");
+  await admin.fill(".admin input",name);
+  assert.equal(await admin.locator(".admin tbody tr").count(),1);
+  await admin.fill(".admin input","");
+  assert.equal(await admin.locator(".hub section").count(),11);
+  await admin.click(".system-events summary");
+  await admin.screenshot({path:"assets/admin.png",fullPage:true});
+  for(const width of [360,390,768,1024,1440]){
+    await admin.setViewportSize({width,height:900});
+    assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0)
+  }
+  await admin.selectOption('[aria-label="Activity period"]',"7");
+  await admin.waitForSelector(".admin .bars span:nth-child(7):last-child");
+  await admin.selectOption('[aria-label="Feature filter"]',"created");
+  assert.equal(await admin.locator(".admin tbody tr").count(),1);
+  await admin.click("header [title=Theme]");
+  await admin.waitForTimeout(550);
+  assert.equal(await admin.getAttribute("html","data-theme"),"dark");
+  await admin.screenshot({path:"assets/admin-dark.png"});
+  await admin.click('[data-tab="0"]');
+  await admin.waitForSelector(".command");
+  await admin.click('[data-tab="12"]');
+  await admin.waitForSelector(".admin table");
+  await admin.click(".profile button");
+  await admin.waitForSelector(".auth");
+  assert.equal((await admin.request.get("http://127.0.0.1:8011/api/admin")).status(),401);
+  console.log("invalid password, automatic admin landing, refresh, workspace round trip and logout passed");
+  await admin.close();
+  console.log("admin analytics, search, 11 cards and workspace return passed");
   assert.deepEqual(errors, []);
   console.log("recording, unavailable STT, sign out/in, offline shell passed");
 } catch (e) {
+  console.log(errors);
   console.log(
     "failed at",
     await p

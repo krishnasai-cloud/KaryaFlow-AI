@@ -1,6 +1,7 @@
 from core import *
 from copy import deepcopy
 from functools import wraps
+from execution_desk import DeskError, apply as desk_apply, desk_view, require_ready, remove_task, source_hash
 
 running = {}
 
@@ -32,16 +33,33 @@ def stage(req: Request):
     return dict(stage=running.get(account(req).name))
 
 
+def schedule_version(d):
+    return digest(json.dumps([d["tasks"], d.get("execution"), d["sessions"]], sort_keys=True))
+
+
 def execute(s):
     d, x, p = s["d"], s["x"], s.get("plan")
     op = x.op
     t = next((a for a in d["tasks"] if a["id"] == x.id), None)
     reply = ""
+    if t and (op == "complete" or op == "progress" and x.custom):
+        try:
+            require_ready(d, t["id"])
+        except DeskError as exc:
+            raise HTTPException(409, str(exc))
     if op in ("complete", "delete") and not t:
         raise HTTPException(404, "Task missing")
     if s["slots"]:
         for slot in s["slots"]:
             d["tasks"] = [a for a in d["tasks"] if a["id"] != slot["id"]] + [slot]
+        if op == "add" and d["docs"]:
+            prior = d.get("last") or {}
+            doc = d["docs"][-1]
+            if (prior.get("intent") == "actions" and x.text in doc["text"]
+                    and x.text in [v.strip() for v in prior["reply"].splitlines()]):
+                meta = d.setdefault("execution", {}).setdefault(s["slots"][0]["id"], {})
+                meta["source"] = dict(document=doc["name"], document_hash=source_hash(doc),
+                                      quote=x.text, date=None, date_basis="excerpt only", linked_at=stamp())
         n = len(s["slots"])
         reply = (
             f"{n} సమయాలు కేటాయించాను. మొదటి పనితో ప్రారంభించండి."
@@ -52,6 +70,13 @@ def execute(s):
             reply = p.text
         elif p and p.text.startswith("Draft ·"):
             reply += "\n\n" + p.text
+    elif op == "undo":
+        change = d.get("_undo")
+        if not change or x.id != change["id"] or schedule_version(d) != change["after"]:
+            raise HTTPException(409, "Schedule changed or undo expired")
+        d["tasks"] = change["before"]
+        del d["_undo"]
+        reply = "Previous schedule restored."
     elif op == "agent":
         reply = p.text
     elif op == "reschedule":
@@ -98,6 +123,7 @@ def execute(s):
             raise HTTPException(409, "Approval expired")
         if pending["op"] == "delete":
             d["tasks"] = [a for a in d["tasks"] if a["id"] != pending["id"]]
+            remove_task(d, pending["id"])
             for child in d["tasks"]:
                 if child.get("parent") == pending["id"]:
                     child["parent"] = ""
@@ -106,7 +132,13 @@ def execute(s):
         if pending["op"] == "forget":
             d["history"] = []
         if pending["op"] == "removeDoc" and d["docs"]:
-            d["docs"].pop()
+            removed = d["docs"].pop()
+            h = source_hash(removed)
+            for m in d.get("execution", {}).values():
+                if (m.get("source") or {}).get("document_hash") == h:
+                    m.pop("source", None)
+                if (m.get("receipt", {}).get("source") or {}).get("document_hash") == h:
+                    m["receipt"]["source"] = None
     elif op == "auto":
         d["auto"] = not d.get("auto", False)
     elif op == "editGoal":
@@ -118,6 +150,11 @@ def execute(s):
     elif op == "focus":
         if not x.custom:
             t = t or s["analysis"]["next"]
+        if t:
+            try:
+                require_ready(d, t["id"])
+            except DeskError as exc:
+                raise HTTPException(409, str(exc))
         if d["sessions"] and (
             d["sessions"][-1].get("paused")
             or d["sessions"][-1].get("ended", d["sessions"][-1]["end"]) > stamp()
@@ -249,17 +286,43 @@ workflow = graph.compile()
 def view(u):
     d = u.state
     return dict(
-        **{k: v for k, v in d.items() if k not in ("docs", "applied")},
+        **{k: v for k, v in d.items() if k not in ("docs", "applied", "hub", "_undo")},
+        undoId=d["_undo"]["id"] if d.get("_undo") and d["_undo"]["after"]==schedule_version(d) else None,
         name=u.name,
         analysis=stats(d),
-        provider=availability(),
-        docs=d["docs"],
+        admin=is_admin(u.name),
+        studioPending=bool(d["hub"].get("Content Studio",{}).get("job")),
+        **(dict(provider=availability(),hub=d["hub"]) if is_admin(u.name) else {}),
+        docs=[dict(**doc, desk_hash=source_hash(doc)) for doc in d["docs"]],
+        desk=desk_view(d, stamp()[:10]),
     )
 
 
 @app.get("/api/state")
 def state(req: Request):
     return view(account(req))
+
+
+class DeskAction(BaseModel):
+    action: Literal["dependency", "followup", "resolve_followup", "source", "evidence"]
+    task_id: str = Field(max_length=80)
+    values: dict = Field(default_factory=dict)
+
+
+@app.post("/api/execution")
+def execution_route(req: Request, x: DeskAction):
+    u = account(req)
+    if u.name in running or u.state.get("pending"):
+        raise HTTPException(409, "Resolve the current operation first")
+    started = time.monotonic()
+    try:
+        desk_apply(u.state, x.action, x.task_id, x.values, stamp())
+    except DeskError as exc:
+        raise HTTPException(422, str(exc))
+    audit(u.state, "execution:" + x.action, started, "ok",
+          ["Execution desk", "Account state persisted"], [x.task_id])
+    save(u, {{"evidence":"completed","followup":"draft"}.get(x.action,x.action):1})
+    return view(u)
 
 
 @app.post("/api/run")
@@ -274,7 +337,7 @@ def run(req: Request, payload: str = Form(), file: UploadFile | None = File(None
         return view(u)
     if u.name in running:
         raise HTTPException(409, "Operation already running")
-    if x.op in ("agent", "speak", "upload") or (x.op == "approve" and (u.state.get("pending") or {}).get("action") == "study"):
+    if x.op in ("agent", "speak", "upload", "translate") or (x.op == "approve" and (u.state.get("pending") or {}).get("action") == "study"):
         provider_budget(u)
     if x.op == "speak":
         r = call(
@@ -288,13 +351,14 @@ def run(req: Request, payload: str = Form(), file: UploadFile | None = File(None
                 language_code=u.state["lang"] + "-IN",
             ),
         )
-        save(u)
+        save(u,{"read_aloud":1})
         return dict(**view(u), audio=r["audios"][0] if r and r.get("audios") else "")
     if u.state.get("pending") and x.op not in ("approve", "cancel"):
         raise HTTPException(409, "Resolve pending deletion first")
     if file and x.op not in ("agent", "upload"):
         raise HTTPException(400, "Attach documents to goals only")
     start = time.monotonic()
+    requested = x.op
     before = deepcopy(u.state)
     pending = u.state.get("pending") or {}
     if pending.get("op") == "proposal" and x.op == "approve":
@@ -331,11 +395,27 @@ def run(req: Request, payload: str = Form(), file: UploadFile | None = File(None
             [running.get(u.name, "supervisor")],
             [],
         )
-        save(u)
+        save(u, {"agentError":1} if requested=="agent" else None)
         raise
     finally:
         running.pop(u.name, None)
-    save(u)
+    if before["tasks"] != u.state["tasks"]:
+        u.state.pop("_undo", None)
+        if x.op in ("edit", "reschedule"):
+            u.state["_undo"] = dict(id=secrets.token_hex(12), before=before["tasks"],
+                                    after=schedule_version(u.state))
+    old={t["id"]:t for t in before["tasks"]}
+    tasks=u.state["tasks"]
+    usage = {requested:1, "created":sum(t["id"] not in old for t in tasks),
+             "completed":sum(bool(t["done"]) and not old.get(t["id"],{}).get("done") for t in tasks),
+             "documents":int(file is not None),
+             "sessions":int(x.op=="focus")}
+    # Do not count an explicit command and its equivalent outcome twice.
+    if requested in ("focus","add","complete","upload"):
+        usage.pop(requested)
+    if requested=="agent":
+        usage["language/"+u.state["lang"]] = 1
+    save(u,usage)
     return view(u)
 
 
@@ -365,7 +445,7 @@ def studio_route(
         ):
             raise HTTPException(422, "Select different languages and a WAV")
     audio = studio(u.state, raw, source, target)
-    save(u)
+    save(u,{"audio_translation":int(bool(file))})
     return dict(**view(u), audio=audio)
 
 
@@ -376,6 +456,17 @@ def dictate(req: Request, file: UploadFile):
     raw = file.file.read(5000001)
     if len(raw) > 5000000 or not raw.startswith(b"RIFF") or raw[8:12] != b"WAVE":
         raise HTTPException(422, "Use WAV audio")
+    import io, wave, struct
+    try:
+        with wave.open(io.BytesIO(raw)) as audio:
+            frames = audio.getnframes()
+            if audio.getsampwidth()!=2 or audio.getnchannels()!=1 or frames < audio.getframerate()//5:
+                raise HTTPException(422, "Use mono PCM16 speech")
+            samples = audio.readframes(frames)
+            if len(samples)!=frames*2 or not any(samples):
+                raise HTTPException(422, "No complete speech recording")
+    except (EOFError, wave.Error, struct.error):
+        raise HTTPException(422, "Invalid WAV recording")
     data = call(
         u.state,
         "Dictate",
@@ -392,7 +483,7 @@ def dictate(req: Request, file: UploadFile):
             "output_rules": "Extract only the requested tasks and deadlines, in the speaker's language. Do not add facts.",
         },
     )
-    save(u)
+    save(u,{"dictate":1})
     data = data or {}
     return dict(
         text=data.get("text", ""),
@@ -417,7 +508,7 @@ def listen(req: Request, file: UploadFile):
         data=dict(model="saaras:v4", mode="transcribe"),
         files=dict(file=("voice.wav", raw, "audio/wav")),
     )
-    save(u)
+    save(u,{"voice":1})
     return dict(
         text=(r or {}).get("transcript", ""),
         lang=((r or {}).get("language_code") or "").split("-")[0],
@@ -426,7 +517,7 @@ def listen(req: Request, file: UploadFile):
 
 @app.post("/api/check")
 def check(req: Request, product: str = Form()):
-    u = account(req)
+    u = require_admin(req)
     d = u.state
     if availability() != "configured":
         return view(u)
@@ -508,7 +599,8 @@ def calendar(req: Request):
     cal = Calendar()
     cal.add("version", "2.0")
     cal.add("prodid", "-//KaryaFlow//IN")
-    for t in account(req).state["tasks"]:
+    u=account(req)
+    for t in u.state["tasks"]:
         e = Event()
         e.add("uid", t["id"] + "@karyaflow")
         e.add("summary", t["title"])
@@ -516,6 +608,8 @@ def calendar(req: Request):
         for name in ("start", "end"):
             e.add("dt" + name, datetime.fromisoformat(t[name]).astimezone(timezone.utc))
         cal.add_component(e)
+    with db.begin() as c:
+        record(c,u.name,"calendar")
     return Response(
         cal.to_ical(),
         media_type="text/calendar",

@@ -7,13 +7,29 @@
   <p><strong>Sarvam Year-End Hackathon 2026 · Resolution 05 — Stop Procrastinating</strong></p>
 </div>
 
----
-
-> **Day 3 release candidate — 27 December 2026.** Source code is published on GitHub. The existing Render service was last verified on the Day 2 commit; redeploy the reviewed Day 3 code and verify the hosted user journey before claiming the new release is live.
+> **Day 4 · 28 December 2026.** Local verification covers the changes below. The last documented Render verification was on the Day 2 commit. Verify the hosted workflow after an approved release.
 
 | Automated tests | Language interfaces | Sarvam product categories | Persistence |
 | :---: | :---: | :---: | :---: |
-| **23 passing locally** | **11 checked in browser** | **9 with live success evidence** | **Local PostgreSQL restart verified** |
+| **47 passed locally** | **11 checked in browser** | **9 with live success evidence** | **Local PostgreSQL restart verified** |
+
+## Day 4 · Resolution 05
+
+A deadline buried in a message is easy to postpone. KaryaFlow helps the user find the source, schedule a first step and come back with evidence of what happened. The existing LangGraph workflow validates planned slots, checks dependencies and saves the workspace with a version check and database readback. A scheduled block is distinct from a user-confirmed completion.
+
+Open Execution Desk after a task edit or reschedule to undo the latest change. The server checks a single-use identifier and the task, dependency and focus state before restoring the previous task list. Subsequent changes may invalidate undo. History and usage counts remain recorded. The CSV and Markdown previews use the current account's tasks. Keep exported files private.
+
+Administrators land in Administration after sign-in and refresh Use Overview to enter the personal workspace and Administration to return.
+
+Install from the toolbar when Chromium offers a prompt. Without an eligible event use the browser menu or Safari Share → Add to Home Screen. The offline shell cannot process private requests. Reconnect and retry. Close previous tabs to activate a waiting worker.
+
+### Three-minute walkthrough
+
+1. 0–35 seconds. Upload a non-sensitive assignment with an explicit future ISO due date. Ask for actions and compare the extracted line with the original.
+2. 35–80 seconds. Review the action and confirm task creation. Open the calendar, then reload to demonstrate persistence.
+3. 80–120 seconds. Edit a scheduled block. Open Execution Desk and undo it. Inspect the restored schedule and download the reviewed CSV.
+4. 120–155 seconds. Prepare a reviewer follow-up. Show that it remains unsent. Record completion evidence only for work actually completed.
+5. 155–180 seconds. Show the updated overview and agent activity. Explain what the server verified and what the user confirmed.
 
 ## The problem
 
@@ -53,6 +69,16 @@ The agent owns supported **workspace actions**, not the completion of real-world
 <table><tr><td align="center" width="50%"><strong>Mobile workspace</strong><br/><img src="assets/mobile.png" width="260" alt="Mobile KaryaFlow workspace"/></td><td align="center" width="50%"><strong>Sign in</strong><br/><img src="assets/signin.png" width="460" alt="KaryaFlow sign-in screen"/></td></tr></table>
 
 The screenshots are from the repository’s local demonstration and verification workflow. They do not independently establish hosted Day 3 behavior or live provider success.
+
+## Interface review · 28 December
+
+Open [the local visual comparison](assets/design-review.html) in a browser with the adjacent screenshot folders intact. Choose a page and switch between paired and full-width views. Captures use isolated QA accounts and synthetic documents. Baselines and redesigned captures can have different dates, scroll positions, task states and viewport heights. The original registration image is named signin.png in the before folder.
+
+[Onboarding](assets/tour.png) · [Create account](assets/register.png) · [Sign in](assets/signin.png) · [Overview](assets/screen-0.png) · [Assistant](assets/screen-5.png) · [Execution Desk](assets/screen-9.png) · [Focus](assets/screen-6.png) · [Administration](assets/admin.png) · [Dark administration](assets/admin-dark.png)
+
+Start with the command composer. The next action, today's scheduled completion ratio, focus minutes and current delay risk come from the signed-in account. The daily ring counts completed tasks among tasks scheduled to start today in India. The weekly chart switches between completions, focus minutes grouped by session start day and postponements grouped by the task's current scheduled day. The latter is a snapshot, not a complete historical log of rescheduling events.
+
+The assistant groups open tasks by stored deadline and shows the last recorded workflow beside the composer. Select a workflow stage to visit its workspace. Follow-up drafts and completion receipts remain in Execution Desk. Administrative feature bars show distinct accounts using each feature as a share of current registered accounts. The table supports both identifier search and a feature filter.
 
 ## A practical example
 
@@ -110,7 +136,7 @@ Nine product categories have observed live successes, including overlapping mode
 
 English · తెలుగు (Telugu) · हिन्दी (Hindi) · தமிழ் (Tamil) · ಕನ್ನಡ (Kannada) · മലയാളം (Malayalam) · বাংলা (Bengali) · मराठी (Marathi) · ગુજરાતી (Gujarati) · ਪੰਜਾਬੀ (Punjabi) · ଓଡ଼ିଆ (Odia).
 
-The mobile browser onboarding and navigation checks covered all eleven interfaces. Native-speaker copy review is pending. User-generated content retains its original wording, and detected speech language does not silently change the interface language.
+The local catalog in `locale.ts` has 150 entries per language, plus command prompts. The mobile browser onboarding and navigation checks covered all eleven interfaces. Native-speaker copy review is pending. User-generated content retains its original wording, and detected speech language does not silently change the interface language.
 
 ## Quick start
 
@@ -141,14 +167,37 @@ Open `http://127.0.0.1:8000`. Use a private browser window to experience first-v
 | Workspace | What to try |
 |---|---|
 | Overview / AI Assistant | Enter a real goal or use a localized quick action; inspect the next action and execution result. |
-| My Tasks / Calendar | Review deadlines, edit time blocks, record completion, or download an ICS calendar export. |
-| Focus Studio | Start, pause, resume or stop a focus session. Timers never automatically complete a task. |
-| Document Intelligence | Upload a small supported file, select Action items and confirm individual additions. |
+| My Tasks / Calendar | Switch between month, week and day views, review deadlines, edit time blocks, record completion, or download an ICS calendar export. |
+| Focus Studio | Start, pause, resume or stop a focus session. Timers persist on the server. Breaks use the current browser session. Timers never automatically complete a task. |
+| Document Intelligence | Upload a small supported file, preview extracted text, inspect excerpts, keywords, dates or a study plan, select Action items and confirm individual additions. |
 | Memory Explorer / Analytics | Inspect and manage saved goals; see the local risk calculation and task activity. |
-| Agent Activity / Integrations | Review actual execution receipts and initiate provider checks. Checks may consume credits. |
+| Agent Activity / Execution Desk | Review execution timings, approvals and receipts. Manage prerequisites, prepare follow-ups and export tasks. |
+| Administration | Inspect usage and run authorized integration checks, which may consume credits. |
 | Settings / Install App | Switch language or theme, replay onboarding, control memory, enable supported auto-recovery and install the PWA where available. |
 
+## Execution Desk and Administration · 28 December 2026
+
+[Guest example](assets/guest.png) · [Execution Desk](assets/execution-desk.png) · [Administration](assets/admin.png) · [Walkthrough](EXECUTION_DESK.md)
+
+For Resolution 05, the next recommended action must be feasible. Set prerequisites on the Execution Desk. The server rejects cycles and prevents blocked starts, completion and overdue recovery until prerequisites are complete. Prepare a follow-up draft, track a check-in and record a real reply. Nothing is sent externally. Finish with evidence to download a user-confirmed receipt. The plan and calendar exports are available on the desk. Assistant replies and reports can be saved as text.
+
+Try the fictional example from onboarding or sign-in without creating an account. For a real demo, create “Collect project requirements” and “Write proposal”. Block the second on the first. Upload a TXT notice with a future ISO date. In the desk, link an exact excerpt, prepare a draft and complete the first task with a genuine note. Reload to show the unlocked second task and persisted receipt. In Documents, review each proposed action before adding it. An exact action line matching the current document can retain its source excerpt. Link dates separately and confirm ambiguous dates manually.
+
+### Administrator configuration
+
+No default administrator exists. First verify control of a previously registered account. Keep KARYA_ADMIN_USERS blank until then. Set this backend-only variable to the exact existing username or comma-separated verified usernames and restart. Locally use the ignored .env file. On the existing Render service use Environment after approval. Never use a display name supplied by someone else. Public registration rejects reserved names, including case variants. Clear the variable and restart to revoke access. Verify /api/admin returns 403 with a standard session and 200 with the authorized account.
+
+The Administration route combines aggregate usage, masked identifiers and provider tests for the administrator's own workspace. Users retain speech, translation, uploads and audio translation after read-aloud. Raw provider counters and /api/check are restricted. Do not use private user content for verification.
+
+### Data and runtime
+
+React → FastAPI session → LangGraph or validated Execution Desk action → optimistic account update and usage events in one SQL transaction. The existing accounts table retains user work. The new usage_events table records account identifier, category, timestamp and count. No task text, voice, document content, passwords or prompts are stored in analytics. Identifiers containing @ are masked in admin responses. Separate personal records are governed by their existing workspace controls.
+
+Analytics collection begins with deployment. Registration creates a signed-in session. Active means recorded feature activity within the indicated period. Daily bars count feature events, which can include several outcomes from one request. These counts do not measure concurrent presence. Queries exclude records older than 30 days. A minute sweep deletes expired events while the process is running. The administrator table is intended for a small demo population. Admin activity windows cover IST calendar days. Task counters count events in the window, including subsequently removed tasks. Registration and language collection start with this revision. Language counts cover successful agent commands and the failure counter covers handled workflow HTTP errors. Provider timing covers the most recent measured API call for each supported card.
+
 ## Verification and testing
+
+Day 4 passed 47 backend tests, the production build, TypeScript validation and the Edge smoke suite. See [Day 4 evidence](HACKATHON_EVIDENCE.md) and [remaining work](BUILD_STATUS.md).
 
 | Check | Day 3 documented result |
 |---|---|
@@ -166,9 +215,13 @@ npm run build
 runtime\Scripts\python smoke.py
 ```
 
-The smoke script uses an isolated database and installed Edge with provider access disabled. Optional live checks such as `probe.py`, `live_products.py` and the `verify_*.mjs` scripts can use API credits; run them with isolated test data and consult [the evidence log](HACKATHON_EVIDENCE.md) for their scope.
+The smoke script uses an isolated database and installed Edge with provider access disabled.
+
+The optional `runtime\Scripts\python probe.py` probe checks 105B, embeddings, translation and speech synthesis. For end-to-end provider checks, run `runtime\Scripts\python live_products.py audio` followed by translate, listen, dictate, vision, memory, matrix, recheck and studio as separate arguments in separate runs. Run these in an isolated checkout with test data. They write local fixtures and use provider credits. See the [Sarvam quickstart](https://docs.sarvam.ai/api/getting-started/quickstart). The `verify_*.mjs` scripts can also consume credits.
 
 ## Deployment on Render
+
+Before publishing, review the files and back up PostgreSQL. Keep one Render instance and the existing database. The database role needs CREATE TABLE and CREATE INDEX permissions at first startup. Keep the Dockerfile and root build context. No new service is required. Check /api/health, both roles, task persistence and the date of the latest provider evidence after redeploying.
 
 **Existing service:** [karyaflow-589u.onrender.com](https://karyaflow-589u.onrender.com). The Docker image serves the React production build and FastAPI together. Render provides `PORT`; the production launcher runs a single worker and uses persistent PostgreSQL.
 
@@ -190,8 +243,8 @@ The free instance can sleep, so autonomous background recovery cannot run contin
 
 - Password hashing, HttpOnly sessions, secure cookies in production and per-user database isolation.
 - Structured planner output validation, request deduplication, and confirmation for destructive actions.
-- File upload restrictions: PDF, TXT, PNG, JPEG and DOCX up to 5 MB; four retained files per account, with bounded extracted text and context.
-- Uploaded document instructions are treated as untrusted data. Commands, audio, documents and relevant context may be transmitted to Sarvam for provider-backed features.
+- File upload restrictions: PDF, TXT, PNG, JPEG and DOCX up to 5 MB; four retained files per account. Local extraction reads plain text, PDF text through pypdf or DOCX paragraphs. Scans require Vision. Each file retains up to 24,000 characters. Source numbers identify up to four 1,200-character chunks from the latest document.
+- Uploaded document instructions are treated as untrusted data. Commands, audio, documents and relevant context may be transmitted to Sarvam for provider-backed features. Remove sensitive documents before unrelated goals. Model outputs cannot send messages, delete tasks or mark work done.
 - API credentials are server-side. Local account/IP rate controls limit selected requests; the per-account hosted provider-triggering action cap is 60 per hour and resets on restart. One action may invoke multiple upstream requests.
 - This is a hackathon prototype, not hardened production software for broad public access. Review registrations, API credit exposure, uploaded information and backups before wider release.
 
@@ -206,7 +259,7 @@ The free instance can sleep, so autonomous background recovery cannot run contin
 | `GET /api/stage` | Active graph node |
 | `GET /api/calendar` | Calendar export |
 | `POST /api/listen` | Audio input |
-| `POST /api/check` | User-triggered integration verification |
+| `POST /api/check` | Administrator-triggered integration verification |
 | `POST /api/logout` | Revoke session |
 
 POST requests use `X-Flow: 1`; authenticated operations use the returned HttpOnly session cookie. Example agent payload: `{"op":"agent","text":"Prepare for an interview","lang":"en"}`.
@@ -218,8 +271,9 @@ POST requests use `X-Flow: 1`; authenticated operations use the returned HttpOnl
 | Day 1 — 25 Dec | Core multilingual productivity workspace, agent workflow and integrations |
 | Day 2 — 26 Dec | Adaptive scheduling, PWA recovery, testing and deployment readiness; Render service launched |
 | Day 3 — 27 Dec | Onboarding, general-purpose quick actions, multilingual multi-goal planning, memory and document actions; local verification completed |
+| Day 4 — 28 Dec | Execution Desk, schedule undo, exports, administrator analytics, voice workflow verification and PWA improvements |
 
-**Next:** hosted Day 3 verification, investigate intermittent provider failures, expand deterministic multi-goal support, validate physical-device installation, and configure authorized external Voice Agents / Cowork connectors if access is available.
+**Next:** hosted verification after approval, investigate intermittent provider failures, expand deterministic multi-goal support, validate physical-device installation, and configure authorized external Voice Agents / Cowork connectors if access is available.
 
 See [detailed evidence](HACKATHON_EVIDENCE.md), [build status](BUILD_STATUS.md) and [archive audit](ARCHIVE_AUDIT.md) for supporting records.
 

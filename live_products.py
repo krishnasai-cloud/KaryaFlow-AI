@@ -76,11 +76,13 @@ def test():
     if mode == "vision":
         from PIL import Image, ImageDraw, ImageFont
 
+        from datetime import date, timedelta
+        due = (date.today()+timedelta(days=1)).isoformat()
         img = Image.new("RGB", (850, 380), "white")
         draw = ImageDraw.Draw(img)
         draw.multiline_text(
             (40, 40),
-            "Mathematics syllabus\nUnit 1: Algebra\nUnit 2: Geometry\nSubmit practice questions by 26 December 2026.",
+            "Mathematics syllabus\nUnit 1: Algebra\nUnit 2: Geometry\nSubmit practice questions by " + due + ".",
             fill="black",
             font=ImageFont.truetype("arial.ttf", 30),
             spacing=28,
@@ -203,6 +205,7 @@ if __name__ == "__main__":
             register=True,
         ),
     ).raise_for_status()
+    os.environ["KARYA_ADMIN_USERS"]=state()["name"]  # isolated QA database only
     try:
         test()
     finally:

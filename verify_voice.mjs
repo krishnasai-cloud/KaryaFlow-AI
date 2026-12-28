@@ -39,6 +39,10 @@ try {
   console.log("STT", r.lang, r.text);
   assert.equal(r.lang, "te");
   assert.ok(r.text.includes("పరీక్ష"));
+  const changed=wait("run");
+  await p.selectOption("select","te");
+  assert.equal((await changed).status(),200);
+  await p.waitForFunction(()=>document.documentElement.lang==="te-IN");
   const plan = wait("run");
   await click(".command .primary");
   const d = await (await plan).json();
@@ -58,16 +62,14 @@ try {
   const audio = wait("run");
   await click(".reply + button");
   const voice = await (await audio).json();
-  console.log("Bulbul", voice.audio?.length, voice.hub.Bulbul);
+  console.log("Bulbul", voice.audio?.length, voice.admin);
   assert.ok(voice.audio?.length > 512);
   await p.waitForSelector(".notice", { timeout: 6000 });
   await p.waitForTimeout(1000);
   await p.reload();
   await p.waitForSelector("article");
   await p.screenshot({ path: "assets/telugu-voice.png", fullPage: true });
-  await click('[data-tab="9"]');
-  assert.equal(await p.locator(".hub section").count(), 11);
-  await p.screenshot({ path: "assets/sarvam-hub.png", fullPage: true });
+  assert.equal(await p.locator('[data-tab="12"]').count(),0);
   console.log("Voice workflow passed");
 } finally {
   await b.close();

@@ -27,6 +27,39 @@ class Flow(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
 
+    def test_execution_dependency_receipt(self):
+        a = self.act("add", text="Collect figures")["tasks"][-1]["id"]
+        b = self.act("add", text="Send report")["tasks"][-1]["id"]
+        def desk(action, task_id, **values):
+            return self.c.post("/api/execution", json=dict(action=action, task_id=task_id, values=values))
+        r = desk("dependency", b, depends_on=[a])
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["desk"]["blocked"], 1)
+        self.assertEqual(desk("dependency", a, depends_on=[b]).status_code, 422)
+        self.assertEqual(self.c.post("/api/run", data={"payload":json.dumps({"op":"complete","id":b})}).status_code, 409)
+        self.assertEqual(desk("evidence", a, note="Figures collected").status_code, 200)
+        self.assertEqual(desk("evidence", b, note="Report uploaded").status_code, 200)
+        d = self.c.get("/api/state").json()
+        self.assertEqual(d["execution"][b]["receipt"]["status"], "user-confirmed")
+        self.login()
+        self.assertEqual(desk("evidence", b, note="Other account").status_code, 422)
+
+    def test_execution_document_source_and_followup(self):
+        task = self.act("add", text="Finish notice")["tasks"][-1]
+        due = (now().date()+timedelta(days=3)).isoformat()
+        quote = "Submit by " + due
+        d = self.c.post("/api/run", data={"payload":json.dumps({"op":"upload"})}, files={"file":("notice.txt",quote.encode())}).json()
+        doc = d["docs"][-1]
+        def desk(action, **values):
+            return self.c.post("/api/execution",json={"action":action,"task_id":task["id"],"values":values})
+        self.assertEqual(desk("source",document_hash=doc["desk_hash"],quote="invented").status_code,422)
+        r=desk("source",document_hash=doc["desk_hash"],quote=quote)
+        self.assertEqual(r.status_code,200,r.text)
+        self.assertEqual(r.json()["execution"][task["id"]]["source"]["date"],due)
+        r=desk("followup",owner="Reviewer",ask="Please confirm.",check_on=due)
+        self.assertEqual(r.status_code,200,r.text)
+        self.assertEqual(r.json()["execution"][task["id"]]["followup"]["delivery"],"not sent")
+
     def test_hindi_and_telugu_syllabus(self):
         for lang, goal, topic in [
             ("hi", "कल मेरी परीक्षा है। पढ़ाई की योजना बनाओ।", "गणित"),
@@ -143,7 +176,8 @@ class Flow(unittest.TestCase):
         d = self.act("approve", id=d["pending"]["nonce"])
         self.assertEqual(len(d["history"]), 1)
         self.assertTrue(d["events"][-1]["ms"] >= 0)
-        self.assertEqual(d["provider"], "missing")
+        self.assertNotIn("hub", d)
+        self.assertNotIn("provider", d)
 
     def test_doc_actions(self):
         r = self.c.post(
@@ -160,6 +194,11 @@ class Flow(unittest.TestCase):
         self.login()
         d = self.c.get("/api/state").json()
         self.assertEqual((d["docs"], d.get("events", [])), ([], []))
+
+    def test_github_reminder(self):
+        tasks=self.act("agent",text="Complete my assignment by tomorrow, prepare for my interview on Friday, and remind me to update GitHub.")["tasks"]
+        self.assertEqual(len(tasks),5)
+        self.assertFalse(next(t for t in tasks if "GitHub" in t["title"]).get("deadline"))
 
     def test_independent_goals(self):
         goal = "I have an interview tomorrow, an assignment due Friday, and I need to email my professor."
@@ -178,7 +217,12 @@ class Flow(unittest.TestCase):
         d = r.json()
         self.assertEqual(d["last"]["intent"], "actions")
         self.assertFalse(d["tasks"])
-        self.assertEqual(self.act("add", text=d["last"]["reply"])["tasks"][0]["title"],"Submit draft by Friday")
+        saved = self.act("add",text=d["last"]["reply"])
+        task = saved["tasks"][0]
+        self.assertEqual(task["title"],"Submit draft by Friday")
+        source = saved["execution"][task["id"]]["source"]
+        self.assertEqual(source["quote"],task["title"])
+        self.assertIsNone(source["date"])
 
     def test_unrelated_memory(self):
         from products import recall
@@ -195,6 +239,62 @@ class Flow(unittest.TestCase):
         self.act("language", lang="hi")
         self.assertEqual(self.act("add", text="పని")["lang"], "hi")
         self.assertEqual(self.act("agent", text="exam · రేపు పరీక్ష", lang="en")["lang"], "en")
+
+    def test_metric_expiry(self):
+        with db.begin() as c:
+            c.execute(metrics.insert().values(owner="test",kind="expired",amount=1,at=(now()-timedelta(days=31)).isoformat()))
+        purge_metrics()
+        with db.connect() as c:
+            self.assertIsNone(c.scalar(select(metrics.c.kind).where(metrics.c.kind=="expired")))
+
+    def test_silent_dictate(self):
+        import io,wave
+        buf=io.BytesIO()
+        with wave.open(buf,"wb") as audio:
+            audio.setparams((1,2,16000,0,"NONE","NONE"))
+            audio.writeframes(bytes(32000))
+        self.assertEqual(self.c.post("/api/dictate",files={"file":("test.wav",buf.getvalue(),"audio/wav")}).status_code,422)
+
+    def test_risk_postponement(self):
+        state=self.act("add",text="Practice")
+        baseline=stats(state)["risk"]
+        state["tasks"][0]["delays"]+=1
+        self.assertEqual(stats(state)["risk"],baseline+10)
+
+    def test_verified_undo(self):
+        original = self.act("add", text="Study")["tasks"]
+        changed = self.act("edit", id=original[0]["id"], text="Practice")
+        self.assertNotIn("_undo", changed)
+        nonce = self.c.get("/api/state").json()["undoId"]
+        self.assertTrue(nonce)
+        self.assertEqual(self.act("undo", id=nonce)["tasks"], original)
+        payload = {"payload":json.dumps(dict(op="undo",id=nonce))}
+        self.assertEqual(self.c.post("/api/run", data=payload).status_code,409)
+
+    def test_admin_scope(self):
+        from unittest.mock import patch
+        d=self.c.get("/api/state").json()
+        self.assertFalse(d["admin"])
+        self.assertEqual(self.c.get("/api/admin").status_code,403)
+        self.assertEqual(self.c.post("/api/check",data={"product":"105B"}).status_code,403)
+        self.assertEqual(TestClient(app).get("/api/admin").status_code,401)
+        self.act("add",text="PRIVATE_TASK_779")
+        self.c.get("/api/calendar")
+        with patch.dict(os.environ,{"KARYA_ADMIN_USERS":d["name"].upper()+",Reserved"}):
+            self.assertEqual(self.c.post("/api/auth",json=dict(name="RESERVED",password=secrets.token_hex(12),register=True)).status_code,409)
+            r=self.c.get("/api/admin")
+            self.assertEqual(r.status_code,200)
+            self.assertNotIn("PRIVATE_TASK_779",r.text)
+            self.assertNotIn("password",r.text)
+            row=next(a for a in r.json()["rows"] if a["account"]==d["name"])
+            self.assertEqual(len(self.c.get("/api/admin?days=7").json()["daily"]),7)
+            self.assertEqual(row["role"], "Admin")
+            self.assertGreaterEqual(r.json()["newToday"], 1)
+            self.assertTrue(row["login"])
+            self.assertEqual(row["counts"]["created"],1)
+            self.assertEqual(row["counts"]["calendar"],1)
+            self.assertIn("hub",self.c.get("/api/state").json())
+        self.assertEqual(self.c.get("/api/admin").status_code,403)
 
     def test_languages(self):
         for lang, row in study.items():

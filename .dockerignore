@@ -13,3 +13,5 @@
 !public/
 !public/**
 !locale.ts
+!executionDesk.tsx
+!execution_desk.py

@@ -35,8 +35,8 @@ try {
   );
   assert.equal(response.status(), 200);
   assert.equal(d.last.method, "Sarvam 105B");
-  assert.equal(d.hub["105B"].success, 1);
-  assert.equal(d.hub["105B"].status, "200");
+  assert.equal(d.hub, undefined);
+  assert.equal(d.admin,false);
   assert.ok(d.tasks.length >= 2);
   const tomorrow = new Date(Date.parse(d.last.at.slice(0, 10)) + 86400000)
     .toISOString()
@@ -77,15 +77,8 @@ try {
   await page.screenshot({ path: "assets/exam-105b.png", fullPage: true });
   await page.click('[data-tab="1"]');
   assert.equal(await page.locator("article").count(), d.tasks.length);
-  await page.click('[data-tab="9"]');
-  const card = page.locator(".hub section").filter({ hasText: "105B" });
-  await card.getByText("HTTP 200").waitFor();
-  assert.match(await card.innerText(), /Successful requests\s*·\s*1/);
-  await page.screenshot({
-    path: "assets/integration-105b.png",
-    fullPage: true,
-  });
-  console.log("Verified stored tasks and integration card");
+  assert.equal(await page.locator('[data-tab="12"]').count(),0);
+  console.log("Verified stored tasks and restricted console");
   await page.request.post("http://127.0.0.1:8000/api/logout", {
     headers: { "x-flow": "1" },
     data: {},
