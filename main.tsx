@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from "recharts";
 import "./style.css";
+import { ExecutionDesk, GuestExecution } from "./executionDesk";
 const languages = {
   en: "English",
   te: "తెలుగు",
@@ -263,6 +264,7 @@ function App() {
     await audio.play();
   }
   const [refreshing, refresh] = useState(false);
+  const [guest, setGuest] = useState(false);
   const [menu, show] = useState(""),
     [failed, fail] = useState(false),
     [stage, setStage] = useState(""),
@@ -604,12 +606,15 @@ function App() {
         <small>{tr[102]} Sarvam AI</small>
       </div>
     );
+  if (!d && guest) return (
+    <div className="landing"><header>{logo}{tools}</header><GuestExecution close={()=>setGuest(false)}/></div>
+  );
   if (tour >= 0 && (!d || replay)) return (
     <div className="landing">
       <header>{logo}{tools}</header>
       <section className="tour" aria-live="polite">
         <div className="line"><small>KaryaFlow AI · {numbers(tour+1)} / {numbers(4)}</small>
-          <button className="skipTour" onClick={finishTour}>{guide[7]}</button></div>
+          <button className="skipTour" onClick={finishTour}>{guide[7]}</button>{!d&&<button onClick={()=>setGuest(true)}>Try example</button>}</div>
         <progress value={tour+1} max={4}/>
         <h1>{[tr[5]+" "+tr[6],tr[92],tr[91],tr[15]][tour]}</h1>
         <p>{[tr[87]+" "+tr[42],guide[9], [84,69,70,71,72,73,3].map(k=>tr[k]).join(" → "),guide[10]][tour]}</p>
@@ -639,6 +644,7 @@ function App() {
               <em>{tr[6]}</em>
             </h1>
             <p>{tr[87]}</p>
+            <button className="soft" onClick={()=>setGuest(true)}>Try interactive example</button>
           </section>
           <form
             className="auth card"
@@ -782,7 +788,7 @@ function App() {
         <button
           title={tr[51]}
           aria-label={tr[51]}
-          disabled={!!t.done}
+          disabled={!!t.done || d.desk?.rows?.find((r:any)=>r.id===t.id)?.blocked}
           onClick={() => run("complete", { id: t.id })}
         >
           {t.done ? <CheckCircle2 /> : <span className="circle" />}
@@ -804,7 +810,7 @@ function App() {
         <div className="line actions">
           {!t.done && (
             <>
-              {icon(30, Play, () => run("focus", { id: t.id }), !!left)}
+              {icon(30, Play, () => run("focus", { id: t.id }), !!left || d.desk?.rows?.find((r:any)=>r.id===t.id)?.blocked)}
               {tab === 1 && (
                 <>
                   {icon(24, Globe2, () => translateText(t.title))}
@@ -1635,6 +1641,7 @@ function App() {
                       <h1 className="grow">{tr[92]}</h1>
                       {add()}
                     </div>
+                    <ExecutionDesk data={d} onChange={set} disabled={busy}/>
                     <div className="line filters">
                       <input
                         placeholder={tr[57]}
