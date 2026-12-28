@@ -269,3 +269,28 @@ With Docker available, run `docker build --pull -t karyaflow:local .`. Supply a 
   <p><a href="https://github.com/krishnasai-cloud">GitHub profile</a> · <a href="https://www.sarvam.ai/year-end-hackathon">Sarvam Year-End Hackathon</a></p>
   <p>From intention to action.</p>
 </div>
+
+
+## Execution Desk (proposed enhancement)
+
+The Execution Desk under **My tasks** brings task dependencies, root-blocker
+triage, explicit check-ins, source-linked deadlines and user-confirmed
+completion receipts into the existing agent workspace.
+
+- Choose prerequisites for a task. Cycles and other-account IDs are rejected;
+  blocked tasks are excluded from next-task recommendations and overdue
+  rescheduling, and the API rejects attempts to complete or start them.
+- Prepare an editable-by-input follow-up text with an explicit check-in date;
+  download the draft, and record a response once received. No email or call is
+  automatically made, and a draft does not count as a sent message.
+- Link a task to a verbatim excerpt from an uploaded document. A single explicit
+  ISO date can be extracted; other dates require user confirmation, and dates
+  inconsistent with the schedule are rejected.
+- Complete an unblocked task with evidence text and download a receipt.
+  Receipts are user-confirmed, not independently verified external outcomes.
+- A no-account interactive sample demonstrates prerequisite resolution; it is
+  fictional, uses no live AI calls, and never changes a real workspace.
+
+Read [Execution Desk evidence and limits](EXECUTION_DESK.md) for test commands
+and the review checklist. The existing Sarvam-powered assistant and document
+extraction remain the inputs to this workflow.

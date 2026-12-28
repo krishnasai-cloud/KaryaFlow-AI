@@ -1,6 +1,7 @@
 from core import *
 from copy import deepcopy
 from functools import wraps
+from execution_desk import DeskError, apply as desk_apply, desk_view, require_ready, remove_task, source_hash
 
 running = {}
 
@@ -37,6 +38,11 @@ def execute(s):
     op = x.op
     t = next((a for a in d["tasks"] if a["id"] == x.id), None)
     reply = ""
+    if t and (op == "complete" or op == "progress" and x.custom):
+        try:
+            require_ready(d, t["id"])
+        except DeskError as exc:
+            raise HTTPException(409, str(exc))
     if op in ("complete", "delete") and not t:
         raise HTTPException(404, "Task missing")
     if s["slots"]:
@@ -98,6 +104,7 @@ def execute(s):
             raise HTTPException(409, "Approval expired")
         if pending["op"] == "delete":
             d["tasks"] = [a for a in d["tasks"] if a["id"] != pending["id"]]
+            remove_task(d, pending["id"])
             for child in d["tasks"]:
                 if child.get("parent") == pending["id"]:
                     child["parent"] = ""
@@ -106,7 +113,13 @@ def execute(s):
         if pending["op"] == "forget":
             d["history"] = []
         if pending["op"] == "removeDoc" and d["docs"]:
-            d["docs"].pop()
+            removed = d["docs"].pop()
+            h = source_hash(removed)
+            for m in d.get("execution", {}).values():
+                if (m.get("source") or {}).get("document_hash") == h:
+                    m.pop("source", None)
+                if (m.get("receipt", {}).get("source") or {}).get("document_hash") == h:
+                    m["receipt"]["source"] = None
     elif op == "auto":
         d["auto"] = not d.get("auto", False)
     elif op == "editGoal":
@@ -118,6 +131,11 @@ def execute(s):
     elif op == "focus":
         if not x.custom:
             t = t or s["analysis"]["next"]
+        if t:
+            try:
+                require_ready(d, t["id"])
+            except DeskError as exc:
+                raise HTTPException(409, str(exc))
         if d["sessions"] and (
             d["sessions"][-1].get("paused")
             or d["sessions"][-1].get("ended", d["sessions"][-1]["end"]) > stamp()
@@ -253,13 +271,36 @@ def view(u):
         name=u.name,
         analysis=stats(d),
         provider=availability(),
-        docs=d["docs"],
+        docs=[dict(**doc, desk_hash=source_hash(doc)) for doc in d["docs"]],
+        desk=desk_view(d, stamp()[:10]),
     )
 
 
 @app.get("/api/state")
 def state(req: Request):
     return view(account(req))
+
+
+class DeskAction(BaseModel):
+    action: Literal["dependency", "followup", "resolve_followup", "source", "evidence"]
+    task_id: str = Field(max_length=80)
+    values: dict = Field(default_factory=dict)
+
+
+@app.post("/api/execution")
+def execution_route(req: Request, x: DeskAction):
+    u = account(req)
+    if u.name in running or u.state.get("pending"):
+        raise HTTPException(409, "Resolve the current operation first")
+    started = time.monotonic()
+    try:
+        desk_apply(u.state, x.action, x.task_id, x.values, stamp())
+    except DeskError as exc:
+        raise HTTPException(422, str(exc))
+    audit(u.state, "execution:" + x.action, started, "ok",
+          ["Execution desk", "Account state persisted"], [x.task_id])
+    save(u)
+    return view(u)
 
 
 @app.post("/api/run")

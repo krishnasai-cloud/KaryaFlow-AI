@@ -27,6 +27,39 @@ class Flow(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         return r.json()
 
+    def test_execution_dependency_receipt(self):
+        a = self.act("add", text="Collect figures")["tasks"][-1]["id"]
+        b = self.act("add", text="Send report")["tasks"][-1]["id"]
+        def desk(action, task_id, **values):
+            return self.c.post("/api/execution", json=dict(action=action, task_id=task_id, values=values))
+        r = desk("dependency", b, depends_on=[a])
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["desk"]["blocked"], 1)
+        self.assertEqual(desk("dependency", a, depends_on=[b]).status_code, 422)
+        self.assertEqual(self.c.post("/api/run", data={"payload":json.dumps({"op":"complete","id":b})}).status_code, 409)
+        self.assertEqual(desk("evidence", a, note="Figures collected").status_code, 200)
+        self.assertEqual(desk("evidence", b, note="Report uploaded").status_code, 200)
+        d = self.c.get("/api/state").json()
+        self.assertEqual(d["execution"][b]["receipt"]["status"], "user-confirmed")
+        self.login()
+        self.assertEqual(desk("evidence", b, note="Other account").status_code, 422)
+
+    def test_execution_document_source_and_followup(self):
+        task = self.act("add", text="Finish notice")["tasks"][-1]
+        due = (now().date()+timedelta(days=3)).isoformat()
+        quote = "Submit by " + due
+        d = self.c.post("/api/run", data={"payload":json.dumps({"op":"upload"})}, files={"file":("notice.txt",quote.encode())}).json()
+        doc = d["docs"][-1]
+        def desk(action, **values):
+            return self.c.post("/api/execution",json={"action":action,"task_id":task["id"],"values":values})
+        self.assertEqual(desk("source",document_hash=doc["desk_hash"],quote="invented").status_code,422)
+        r=desk("source",document_hash=doc["desk_hash"],quote=quote)
+        self.assertEqual(r.status_code,200,r.text)
+        self.assertEqual(r.json()["execution"][task["id"]]["source"]["date"],due)
+        r=desk("followup",owner="Reviewer",ask="Please confirm.",check_on=due)
+        self.assertEqual(r.status_code,200,r.text)
+        self.assertEqual(r.json()["execution"][task["id"]]["followup"]["delivery"],"not sent")
+
     def test_hindi_and_telugu_syllabus(self):
         for lang, goal, topic in [
             ("hi", "कल मेरी परीक्षा है। पढ़ाई की योजना बनाओ।", "गणित"),
