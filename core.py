@@ -22,6 +22,7 @@ from langgraph.graph import StateGraph, START, END
 from icalendar import Calendar, Event
 
 from deployment import ROOT, HOSTED, database
+from execution_desk import blockers
 
 if not HOSTED:
     load_dotenv(ROOT / ".env")
@@ -565,8 +566,9 @@ def stats(d):
     soon = (current + timedelta(hours=6)).isoformat()
     def urgency(t):
         return (t.get("deadline") or "9999-12-31") + "T" + (t.get("deadline_time") or "23:59")
-    ready = [t for t in pending if t["start"] <= (current + timedelta(minutes=1)).isoformat()]
-    candidate = min(ready, key=lambda t: (urgency(t), -t["priority"], -t["delays"], t["start"])) if ready else next(iter(pending), None)
+    unblocked = [t for t in pending if not blockers(d, t["id"])]
+    ready = [t for t in unblocked if t["start"] <= (current + timedelta(minutes=1)).isoformat()]
+    candidate = min(ready, key=lambda t: (urgency(t), -t["priority"], -t["delays"], t["start"])) if ready else next(iter(unblocked), None)
     near = any(current.isoformat()[:16] <= urgency(t) <= soon[:16] for t in pending)
     complex_count = sum(t["minutes"] >= 45 for t in pending)
     risk = min(100, risk + min(15, complex_count * 5))
@@ -986,7 +988,7 @@ def planning(s):
 def schedule(s):
     d, x, p = s["d"], s["x"], s.get("plan")
     moves = (
-        [t for t in d["tasks"] if not t["done"] and t["end"] < stamp()]
+        [t for t in d["tasks"] if not t["done"] and t["end"] < stamp() and not blockers(d, t["id"])]
         if x.op == "reschedule"
         else []
     )
