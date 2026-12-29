@@ -21,9 +21,11 @@ const wait = (path) =>
   p.waitForResponse((r) => r.url().endsWith("/api/" + path));
 try {
   await p.goto("http://127.0.0.1:8000");
+  await p.click(".begin");
   await p.click(".skipTour");
   await p.fill("[name=name]", "study-" + crypto.randomUUID().slice(0, 7));
   await p.fill("[name=password]", crypto.randomUUID());
+  await p.fill("[name=confirmPassword]",await p.inputValue("[name=password]"));
   await click(".auth .primary");
   await click(".heading .soft");
   await p.fill("[name=text]", "Practice algebra questions for exam");
@@ -45,7 +47,12 @@ try {
   await p.waitForFunction(()=>document.documentElement.lang==="te-IN");
   const plan = wait("run");
   await click(".command .primary");
-  const d = await (await plan).json();
+  let d = await (await plan).json();
+  if(d.pending?.op==="schedule"){
+    const approved=p.waitForResponse(r=>r.url().endsWith("/api/run"));
+    await p.click(".overlay .primary");
+    d=await (await approved).json();
+  }
   console.log(
     "Plan",
     d.last?.method,

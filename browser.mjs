@@ -4,6 +4,7 @@ const browser = await chromium.launch({
   channel: "msedge",
   headless: true,
   args: [
+    "--enable-unsafe-swiftshader",
     "--use-fake-device-for-media-stream",
     "--use-fake-ui-for-media-stream",
   ],
@@ -11,7 +12,7 @@ const browser = await chromium.launch({
 const p = await browser.newPage({ viewport: { width: 1440, height: 970 } });
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
-p.setDefaultTimeout(6500);
+p.setDefaultTimeout(15000);
 await p.emulateMedia({ reducedMotion: "no-preference" });
 p.on("response", (r) => {
   if (r.status() >= 400 && !r.url().endsWith("/api/state"))
@@ -41,7 +42,14 @@ const tab = async (i) => {
     state: "attached",
   });
 };
+// Respect the server's 25 POSTs per minute, including language changes.
+const runs=[];
+p.on("request",r=>{if(r.url().endsWith("/api/run")) runs.push(Date.now())});
 async function act(sel) {
+  if(runs.length>=22){
+    const remaining=runs.at(-22)+61000-Date.now();
+    if(remaining>0)await p.waitForTimeout(remaining);
+  }
   const res = p.waitForResponse((r) => r.url().endsWith("/api/run"));
   await click(sel);
   const response = await res;
@@ -50,11 +58,15 @@ async function act(sel) {
 }
 try {
   await p.goto("http://127.0.0.1:8011");
-  await p.waitForSelector(".loading");
-  const start=Date.now();
+
+
+  await p.waitForSelector(".begin");
+  await p.waitForTimeout(1300);
+  await shot("landing-3d");
+  await click(".begin");
   await p.waitForSelector(".tour");
   await shot("tour");
-  assert.ok(Date.now()-start >= 600);
+
   await p.emulateMedia({ reducedMotion: "reduce" });
   await click(".tour .line:first-child button:last-child");
   await shot("guest");
@@ -65,11 +77,11 @@ try {
   await width(390);
   for(const code of ["te","hi","ta","kn","ml","bn","mr","gu","pa","od","en"]){
     await p.selectOption("select",code);
-    for(let n=0;n<4;n++){
+    for(let n=0;n<5;n++){
       await overflow();
-      if(n<3) await click(".tour .primary");
+      if(n<4) await click(".tour .primary");
     }
-    if(code!=="en") for(let n=0;n<3;n++) await click(".tour .line:last-child button:first-child");
+    if(code!=="en") for(let n=0;n<4;n++) await click(".tour .line:last-child button:first-child");
   }
   await click(".tour .primary");
   console.log("splash and 11 mobile tours passed");
@@ -81,20 +93,29 @@ try {
     const field=p.locator("[name=password]");
     assert.equal(await field.getAttribute("type"),"password");
     await field.fill("visibility-only");
-    await p.locator(".eye").focus();
+    await p.locator(".eye").first().focus();
     await p.keyboard.press("Enter");
     assert.equal(await field.getAttribute("type"),"text");
     await click(".eye");
     assert.equal(await field.getAttribute("type"),"password");
     assert.equal(await field.inputValue(),"visibility-only");
     await field.fill("");
-    await click(".auth button[type=button]:not(.eye)");
+    if(form==="register"){
+      const confirm=p.locator("[name=confirmPassword]");
+      await p.locator(".eye").nth(1).click();
+      assert.equal(await confirm.getAttribute("type"),"text");
+      assert.equal(await field.getAttribute("type"),"password");
+      await p.locator(".eye").nth(1).click();
+      assert.equal(await confirm.getAttribute("type"),"password");
+    }
+    await click(".auth .switchAuth");
   }
   console.log("password visibility and auth widths passed");
   await width(390);
   await overflow();
   await p.fill("[name=name]", name);
   await p.fill("[name=password]", password);
+  await p.fill("[name=confirmPassword]",await p.inputValue("[name=password]"));
   await click(".auth .primary");
   await p.waitForSelector(".command");
   await click(".quick summary");
@@ -111,11 +132,18 @@ try {
     buffer: Buffer.from("Algebra\nGeometry"),
   });
   await act(".command .primary");
+  await p.waitForSelector(".planReview");
+  await p.screenshot({path:"assets/day5-approval.png"});
+  await act(".overlay .primary");
   await p.reload();
+  await p.waitForSelector(".command");
+  // The overview is today-only. Late evening plans can start tomorrow.
+  await tab(1);
   await p.waitForSelector("article");
   assert.equal(await p.getAttribute("html", "lang"), "te-IN");
   assert.equal(await p.locator("article").count(), 4);
   await overflow();
+  await tab(0);
   await shot("mobile");
   for (const lang of [
     "te",
@@ -149,6 +177,10 @@ try {
   console.log("11 languages, mobile, registration, persisted planning passed");
   await width(1366);
   await tab(10);
+  await click(".preferences summary");
+  await p.fill(".preferences [name=focus]","18");
+  await act(".preferences .soft");
+  await shot("day5-settings");
   await click(".reviewTour");
   await click(".skipTour");
   await tab(0);
@@ -285,7 +317,7 @@ try {
   const admin=await browser.newPage({viewport:{width:1440,height:970}});
   admin.on("pageerror",e=>errors.push(e.message));
   await admin.goto("http://127.0.0.1:8011");
-  await admin.click(".tour .line:last-child button:first-child");
+  await admin.click(".publicSign");
   await admin.fill("[name=name]",process.env.KARYA_ADMIN_USERS);
   await admin.fill("[name=password]",crypto.randomUUID());
   const rejected=admin.waitForResponse(r=>r.url().endsWith("/api/auth"));

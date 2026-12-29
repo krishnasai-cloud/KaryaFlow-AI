@@ -63,6 +63,10 @@ users = Table(
 )
 metrics = Table("usage_events", meta, Column("owner",String(80)), Column("kind",String(48)),
                 Column("at",String(48),index=True), Column("amount",Integer))
+demo_limits = Table("demo_limits", meta, Column("bucket", String(96), primary_key=True),
+                    Column("expires", Integer, nullable=False), Column("used",Integer,nullable=False))
+DEMO_PREFIX = "demo:"  # Colon cannot occur in a registered Login.name.
+DEMO_TTL = 1800
 meta.create_all(db)
 ph = PasswordHasher()
 limits = {}
@@ -155,6 +159,12 @@ def auth(x: Login, response: Response):
                     raise HTTPException(401, "Check credentials")
             except VerificationError:
                 raise HTTPException(401, "Check credentials")
+        if not x.signup and (c.scalar(select(users.c.state).where(users.c.name==name)) or {}).get("judge"):
+            if is_admin(name):
+                raise HTTPException(403,"Demo accounts cannot be administrators")
+            from engine import judge_workspace
+            c.execute(users.update().where(users.c.name==name).values(
+                state=judge_workspace(),version=users.c.version+1))
         c.execute(
             users.update()
             .where(users.c.name == name)
@@ -172,6 +182,29 @@ def auth(x: Login, response: Response):
         secure=HOSTED or os.getenv("SECURE_COOKIE") == "1",
     )
     return True
+
+
+def demo_charge(conn, key, cap, expires):
+    # Conditional upsert keeps the cap atomic across workers and database restarts.
+    if conn.dialect.name=="postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    stmt=insert(demo_limits).values(bucket=key,expires=expires,used=1)
+    stmt=stmt.on_conflict_do_update(index_elements=[demo_limits.c.bucket],
+        set_={"used":demo_limits.c.used+1},where=demo_limits.c.used<cap)
+    if conn.execute(stmt.returning(demo_limits.c.used)).scalar_one_or_none() is None:
+        raise HTTPException(429,"Demo usage limit reached")
+
+
+def demo_provider(d):
+    identity=d.get("_demo_id")
+    if not identity:
+        return
+    hour=int(time.time())//3600
+    with db.begin() as conn:
+        demo_charge(conn,"provider:"+str(hour),120,(hour+1)*3600)
+        demo_charge(conn,identity,24,int(time.time())+DEMO_TTL)
 
 
 def provider_budget(u):
@@ -204,18 +237,21 @@ def is_admin(name):
 
 def require_admin(req):
     u = account(req)
-    if not is_admin(u.name):
+    if u.state.get("judge") or not is_admin(u.name):
         raise HTTPException(403, "Administrator access required")
     return u
 
 
 def record(c, name, category, count=1):
-    if count:
+    if count and not name.startswith(DEMO_PREFIX):
         c.execute(metrics.insert().values(owner=name, kind=category, at=stamp(), amount=count))
 
 
 def purge_metrics():
     with db.begin() as c:
+        c.execute(demo_limits.delete().where(demo_limits.c.expires<=int(time.time())))
+        c.execute(users.delete().where(users.c.name.startswith(DEMO_PREFIX),
+                                       users.c.password.is_(None), users.c.expiry<=int(time.time())))
         c.execute(metrics.delete().where(metrics.c.at < (now()-timedelta(days=30)).isoformat()))
 
 
@@ -227,7 +263,7 @@ def analytics(req: Request, days: Literal["7","14","30"]="30"):
     current = now()
     since = lambda n: (current-timedelta(days=n)).isoformat()
     with db.connect() as c:
-        names = c.scalars(select(users.c.name)).all()
+        names = c.scalars(select(users.c.name).where(~users.c.name.startswith(DEMO_PREFIX))).all()
         events = c.execute(select(metrics).where(metrics.c.at >= (current.date()-timedelta(days=period-1)).isoformat()))
         rows = {n:dict(role="Admin" if is_admin(n) else "Member", account=n.split("@")[0][:1]+"***@***" if "@" in n else n,
                        login="", last="", counts=Counter()) for n in names}
@@ -287,7 +323,10 @@ def save(u, usage=None):
 def logout(req: Request, response: Response):
     u = account(req)
     with db.begin() as c:
-        c.execute(users.update().where(users.c.token == u.token).values(token=None))
+        if u.name.startswith(DEMO_PREFIX):
+            c.execute(users.delete().where(users.c.name==u.name,users.c.token==u.token,users.c.password.is_(None)))
+        else:
+            c.execute(users.update().where(users.c.token == u.token).values(token=None))
     response.delete_cookie("flow")
     return True
 
@@ -356,12 +395,13 @@ def call(d, name, path, *, validate=None, **kw):
     stat.update(at=stamp(), status="Unavailable")
     if not os.getenv("SARVAM_API_KEY"):
         return
+    demo_provider(d)
     started = time.monotonic()
     try:
         r = httpx.post(
             "https://api.sarvam.ai/" + path,
             headers={"api-subscription-key": os.environ["SARVAM_API_KEY"]},
-            timeout=40,
+            timeout=httpx.Timeout(40,connect=8),
             **kw,
         )
         stat["status"] = str(r.status_code)
@@ -435,7 +475,13 @@ def call(d, name, path, *, validate=None, **kw):
         stat["success"] += 1
         stat["lastSuccess"] = stamp()
         return data
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ValueError) as exc:
+        if isinstance(exc,httpx.TimeoutException):
+            stat["status"]="Timeout"
+        elif isinstance(exc,httpx.RequestError):
+            stat["status"]="Connection failed"
+        elif stat["status"].startswith("2"):
+            stat["status"]="Invalid response"
         stat["failed"] = stat.get("failed", 0) + 1
         return
     finally:
@@ -563,6 +609,7 @@ def vision(raw, ext, d):
         return
     if not os.getenv("SARVAM_API_KEY"):
         return
+    demo_provider(d)
     stat = d["hub"].setdefault("Vision", dict(success=0))
     stat["failed"] = stat.get("failed", 0) + 1
     stat.update(at=stamp(), status="Unavailable")
@@ -655,7 +702,12 @@ def stats(d):
     if near:
         risk = min(100, risk + 15)
     today = stamp()[:10]
+    prefs=d.get("preferences",{})
+    first,last=prefs.get("quiet",22),prefs.get("resume",7)
+    quiet=first<=current.hour<last if first<=last else current.hour>=first or current.hour<last
     return dict(
+        checkIn=bool(prefs.get("interval") and not quiet and candidate and
+                     (candidate["end"]<stamp() or candidate["delays"]>=2 or urgency(candidate)<=soon[:16])),
         near=near, complex_count=complex_count, risk=risk,
         late=len(late),
         delays=delays,
@@ -666,7 +718,7 @@ def stats(d):
         if risk >= 30 or short >= 2 or (candidate and candidate["delays"] >= 2)
         else 20
         if len(finished) >= 3 and early * 2 < len(finished)
-        else 25,
+        else prefs.get("focus",25),
         completed=sum(t["done"].startswith(today) for t in done),
         focus=sum(
             max(
@@ -711,12 +763,23 @@ class Plan(BaseModel, extra="forbid", str_strip_whitespace=True):
     urgent: bool = False
 
 
+class Preferences(BaseModel):
+    start: int = Field(7,ge=0,le=23)
+    end: int = Field(23,ge=1,le=24)
+    focus: int = Field(25,ge=5,le=60)
+    interval: Literal[0,30,60,120,240] = 0
+    quiet: int = Field(22,ge=0,le=23)
+    resume: int = Field(7,ge=0,le=23)
+
+
 class Command(BaseModel):
+    preferences: Preferences | None = None
     op: Literal[
         "agent",
         "add",
         "edit",
         "undo",
+        "preferences",
         "complete",
         "delete",
         "approve",
@@ -744,6 +807,10 @@ class Command(BaseModel):
     text: str = Field(default="", max_length=2500)
     id: str = ""
     parent: str = ""
+    review_plan: bool = False
+    document_key: str = Field("",max_length=64)
+    quote: str = Field("",max_length=500)
+    confirmed_due: str | None = None
     custom: bool = False
     intent: Literal["", "summary", "deadlines", "actions", "study", "question"] = ""
     lang: str = "en"
@@ -779,6 +846,8 @@ def supervisor(s):
         d["lang"] = x.lang
     else:
         x.lang = d["lang"]
+    if x.op=="preferences" and x.preferences and x.preferences.end-x.preferences.start<3:
+        raise HTTPException(422,"Allow at least three hours")
     if x.op in ("agent", "add", "edit") and not x.text.strip():
         raise HTTPException(422, "Enter a goal")
     return dict(d=d, trace=["Supervisor"], method="Local tools")
@@ -851,7 +920,8 @@ For drafts and answers provide content in text, steps empty. Never output markdo
 
 def exam_tomorrow(goal):
     return any(a in goal and b in goal for a, b in (
-        ("exam", "tomorrow"), ("పరీక్ష", "రేపు"), ("परीक्षा", "कल")
+        ("exam", "tomorrow"), ("పరీక్ష", "రేపు"), ("परीक्षा", "कल"),
+        ("exam","రేపు"),("exam","कल"),("పరీక్ష","tomorrow"),("परीक्षा","tomorrow")
     ))
 
 
@@ -957,7 +1027,7 @@ def combined_plan(x):
     q = x.text.casefold()
     if x.lang != "en" or x.intent or "?" in q or re.search(r"\b(no|not|never|don't|cancel|avoid|skip)\b", q):
         return
-    goals = list(re.finditer(r"\b(interview|assignment|email|update github)\b", q))
+    goals = list(re.finditer(r"\b(interview|assignment|exam(?:ination)?|email|update github|project submission)\b", q))
     if not re.search(r"\band\b|[,;]", q) or len({m[0] for m in goals}) < 2:
         return
     today = now().date()
@@ -971,7 +1041,9 @@ def combined_plan(x):
         seen.add(kind)
         tail = q[goal.end():goals[i+1].start() if i+1 < len(goals) else None]
         due = None
-        if "tomorrow" in tail:
+        if re.search(r"\bin (?:two|2) days\b",tail):
+            due = today + timedelta(days=2)
+        elif "tomorrow" in tail:
             due = today + timedelta(days=1)
         elif "today" in tail:
             due = today
@@ -979,7 +1051,13 @@ def combined_plan(x):
             for j, day in enumerate("monday tuesday wednesday thursday friday saturday sunday".split()):
                 if day in tail:
                     due = today + timedelta(days=(j-today.weekday()) % 7)
-        if kind == "update github":
+        if kind in ("exam","examination"):
+            titles = ["Review examination topics","Practice examination questions"]
+        elif kind == "project submission":
+            titles = ["Check project submission requirements", "Package and review project files"]
+            if "next week" in tail:
+                titles[-1]+=" · confirm the exact date next week"
+        elif kind == "update github":
             titles = ["Update GitHub and verify the project page"]
         elif kind == "email":
             recipient = "Professor" if "professor" in tail else "[Name]"
@@ -988,6 +1066,8 @@ def combined_plan(x):
             titles = ["Review and personalize the email draft"]
         elif kind == "interview":
             titles = ["Match role requirements to two examples", "Rehearse interview answers aloud"]
+            if "next week" in tail and not due:
+                titles[0]="Confirm next week’s interview date and match role requirements to examples"
         else:
             titles = ["Outline assignment requirements", "Write and check the assignment against the rubric"]
         steps.extend(Step(title=t, due=due, priority=3 if due else 2, minutes=15) for t in titles)
@@ -1006,7 +1086,11 @@ def planning(s):
             x.intent = "actions"
         from products import recall
 
-        combined = combined_plan(x) if not s.get("context") else None
+        # A bundled sample notice must not obscure a new, unrelated multi-goal request.
+        combined = combined_plan(x) if not s.get("context") or (
+            d.get("judge") and d["docs"][-1]["name"]=="Sample - course office.txt"
+            and not re.search(r"document|notice|attachment|syllabus",x.text,re.I)
+        ) else None
         related = [] if combined or x.intent else recall(d, x.text)
         current = now()
         p = combined or requested_plan(
@@ -1050,11 +1134,24 @@ def planning(s):
         if p.action in ("focus", "reschedule", "report"):
             x.op = p.action
     if x.op in ("add", "edit"):
+        due = None
+        if x.quote or x.confirmed_due:
+            from execution_desk import evidence_lines, source_hash
+            doc = d["docs"][-1] if d["docs"] else None
+            if x.op!="add" or not doc or source_hash(doc)!=x.document_key:
+                raise HTTPException(409,"Review the selected document")
+            row = next((r for r in evidence_lines(doc) if r["quote"]==x.quote and r["action"]),None)
+            if not row or (x.confirmed_due and x.confirmed_due not in row["dates"]):
+                raise HTTPException(422,"Choose a deadline present in the action excerpt")
+            if any(t["title"].casefold()==x.text.strip().casefold() for t in d["tasks"]):
+                raise HTTPException(409,"Task already exists")
+            due=date.fromisoformat(x.confirmed_due) if x.confirmed_due else None
+            x.review_plan=True
         p = Plan(
             action="schedule",
             steps=[
                 Step(
-                    title=x.text, start=x.start, priority=x.priority, minutes=x.minutes
+                    title=x.text, start=x.start, priority=x.priority, minutes=x.minutes, due=due
                 )
             ],
         )
@@ -1129,11 +1226,13 @@ def schedule(s):
         )
         for _ in range(len(busy) + len(slots) + 4):
             if not a.start:
-                if start.hour >= 23 or (start.hour == 22 and start.minute + length > 60):
+                prefs=d.get("preferences",{})
+                opening,closing=prefs.get("start",7),prefs.get("end",23)
+                if start.hour*60+start.minute+length>closing*60:
                     start += timedelta(days=1)
-                    start = start.replace(hour=7, minute=0)
-                if start.hour < 7:
-                    start = start.replace(hour=7, minute=0)
+                    start = start.replace(hour=opening, minute=0)
+                if start.hour < opening:
+                    start = start.replace(hour=opening, minute=0)
             end = start + timedelta(minutes=length)
             conflict = next(
                 (
@@ -1275,13 +1374,33 @@ def local_plan(s):
     if x.intent == "study" or exam in q or exam_tomorrow(q) or "exam" in q or "study plan" in q:
         if lines:
             titles = [titles[0] + " · " + v for v in lines[:3]] + titles[1:]
-        return Plan(
-            action="schedule", urgent=True,
-            deadline=now().date() + timedelta(days=1) if exam_tomorrow(q) else None,
-            steps=[Step(title=t, priority=3 if i == 0 else 2,
-                        minutes=min(10, s["analysis"]["minutes"]))
-                   for i, t in enumerate(dict.fromkeys(titles))][:6]
-        )
+        # Never apply an exam date across a second, separately stated responsibility.
+        clauses=re.split(r"[,;।.]+|\band\b|మరియు|और",q)
+        labels={
+            "te":("అసైన్‌మెంట్ అవసరాలను గుర్తించండి","ఇంటర్వ్యూ ప్రశ్నలను సాధన చేయండి"),
+            "hi":("असाइनमेंट की ज़रूरतें लिखें","इंटरव्यू के उत्तरों का अभ्यास करें"),
+            "en":("Outline assignment requirements","Rehearse interview answers"),
+        }
+        today=now().date()
+        tomorrow=today+timedelta(days=1)
+        exam_part=next((c for c in clauses if exam in c or "exam" in c),"")
+        due=tomorrow if exam_tomorrow(exam_part) else None
+        steps=[Step(title=t, priority=3 if i==0 else 2,minutes=10,due=due)
+               for i,t in enumerate(dict.fromkeys(titles))][:6]
+        extras=[]
+        for i,pattern in enumerate(("assignment|అసైన్|అసైన్మెంట్|असाइनमेंट","interview|ఇంటర్వ్యూ|इंटरव्यू")):
+            part=next((c for c in clauses if re.search(pattern,c) and c!=exam_part),None)
+            if not part or d["lang"] not in labels or re.search(r"skip|cancel|don't|వద్దు|नहीं",part):
+                continue
+            deadline=None
+            if re.search("tomorrow|రేపు|कल",part):
+                deadline=tomorrow
+            elif re.search("friday|శుక్రవారం|शुक्रवार",part):
+                deadline=today+timedelta(days=(4-today.weekday())%7)
+            extras.append(Step(title=labels[d["lang"]][i],priority=2,minutes=10,due=deadline))
+        if extras:
+            return Plan(action="schedule",urgent=True,steps=sorted(steps[:4]+extras,key=lambda t:t.due or date.max))
+        return Plan(action="schedule",urgent=True,deadline=due,steps=steps)
     if "deadline" in q and lines:
         hits = [
             v for v in lines if re.search(r"due|deadline|submit|\d+[./-]\d+", v, re.I)

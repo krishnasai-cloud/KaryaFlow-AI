@@ -268,6 +268,17 @@ function TaskExport({tasks}:{tasks:any[]}){
     <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:240,overflow:"auto"}}>{body}</pre></details>
 }
 
+function Coach({data,time,focus,lang,tr}:any){
+  const [until,hide]=useState(0);
+  const a=data.analysis;
+  if(!a.checkIn || until>time)return null;
+  return <section className="card line recovery">
+    <Bell/><div className="grow"><strong>{a.next.title}</strong>
+    <p>{lang==="en" ? (a.next.delays>=2?"Moved "+a.next.delays+" times. Try a shorter first step.":"Ready for a small first step?") : tr[40]}</p></div>
+    {focus}
+    <button onClick={()=>hide(time+data.preferences.interval*60000)}><Clock3/>{data.preferences.interval} {tr[45]}</button>
+  </section>
+}
 function AdminOverview(){
   const [filter,filterBy]=useState("");
   const [page,setPage]=useState(0);
@@ -300,6 +311,9 @@ function AdminOverview(){
     {accounts.length>10 && <div className="line"><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>{page+1} / {Math.ceil(accounts.length/10)}<button disabled={(page+1)*10>=accounts.length} onClick={()=>setPage(page+1)}>Next</button></div>}</div>
     <details className="card system-events"><summary>System activity · {period} days</summary>
     <p>Registrations today · {data.newToday}　 Sign-ins · {data.signins}　 Agent runs · {data.totals.agent||0}　 Failed agent requests · {data.totals.agentError||0}</p>
+    <p>Tasks created · {data.totals.created||0}　 Completed · {data.totals.completed||0}</p>
+    <p>Schedule previews · {data.totals.planPreview||0}　 Finished agent requests · {data.totals.agentFinished||0}</p>
+    <p>Approvals · {data.totals.approve||0}　 Cancellations · {data.totals.cancel||0}　 Undo · {data.totals.undo||0}</p>
     <p>Recorded language use</p>{Object.entries(data.languages).map(([lang,n]:any)=><span key={lang}>{lang} · {n}　</span>)}</details>
     <h2>Provider verification · your account</h2>
   </section>
@@ -322,7 +336,27 @@ window.addEventListener("appinstalled", () => {
 });
 displayMode.addEventListener?.("change", installChange);
 
+function Space({mode,index=-1,progress=0,states=[],pick,children}:any){
+  const ref=useRef<HTMLDivElement>(null),action=useRef(pick);
+  action.current=pick;
+  useEffect(()=>{
+    let active=true,dispose:(()=>void)|undefined;
+    const host=ref.current!;
+    if(!window.WebGL2RenderingContext)return;
+    import("./universe").then(({mount})=>{
+      if(active)dispose=mount(host,mode,i=>action.current?.(i));
+    }).catch(()=>{host.dataset.ready="false"});
+    return ()=>{active=false;dispose?.()};
+  },[mode]);
+  return <div className={"cosmos scene-"+mode} ref={ref} data-index={index} data-progress={progress}
+    data-states={states.join(",")} aria-hidden="true">{children||<Sparkles/>}</div>
+}
+
 function App() {
+  const [welcome,setWelcome]=useState(!localStorage.toured);
+  const [guideStep,guideTo]=useState(0);
+
+  const [inspect,inspectNode]=useState(0);
   const [installation, updateInstall] = useState("idle");
   const isInstalled = installed || displayMode.matches;
   const install = !isInstalled && deferredInstall;
@@ -340,6 +374,7 @@ function App() {
   const [clip, setClip] = useState<any>(),
     [dubLang, setDubLang] = useState("hi"),
     [note, setNote] = useState(""),
+    [speechIssue,speechFailed]=useState(""),
     [draft, confirmDraft] = useState(false);
   async function playVoice(data: string) {
     sound?.pause();
@@ -355,6 +390,7 @@ function App() {
   const [refreshing, refresh] = useState(false);
   const [series,setSeries]=useState(32);
   const [showPass,reveal]=useState(false);
+  const [showConfirm,revealConfirm]=useState(false);
   const [guest, setGuest] = useState(false);
   const [menu, show] = useState(""),
     [failed, fail] = useState(false),
@@ -380,7 +416,8 @@ function App() {
     [sign, signup] = useState(false),
     [tour, stepTour] = useState(localStorage.toured ? -1 : 0),
     [replay, replayTour] = useState(false),
-    [launch, launching] = useState(true),
+    [scenario, pickScenario] = useState(0),
+    [node, pickNode] = useState(0),
     [tab, go] = useState(0),
     [thin, toggle] = useState(false),
     [q, type] = useState(""),
@@ -429,8 +466,9 @@ function App() {
     set(session);
     go(session?.admin === true ? 12 : 0);
     show("");
-    reveal(false);
+    reveal(false);revealConfirm(false);
     if(session){
+      setWelcome(false);
       localStorage.toured="1";
       stepTour(-1);
     }
@@ -439,7 +477,7 @@ function App() {
     if(tab===12 && d && !d.admin) go(0);
   },[tab,d?.admin]);
   useEffect(() => {
-    const timer = setTimeout(() => launching(false), matchMedia("(prefers-reduced-motion: reduce)").matches ? 100 : 980);
+
     api("state")
       .then((a) => {
         enterWorkspace(a);
@@ -450,7 +488,7 @@ function App() {
     const syncInstall = () => updateInstall(deferredInstall ? "ready" : "idle");
     window.addEventListener("karya-install", syncInstall);
     syncInstall();
-    return () => {window.removeEventListener("karya-install",syncInstall); clearTimeout(timer); clearInterval(id)};
+    return () => {window.removeEventListener("karya-install",syncInstall); clearInterval(id)};
   }, []);
   useEffect(() => {
     if (!d || busy) return;
@@ -505,9 +543,9 @@ function App() {
         !window.confirm(tr[148] + " · " + extra.text)
       )
         return;
-      if(op==="reschedule" && !window.confirm(tr[71]+" · "+d.analysis.late)) return;
+
       const f = new FormData();
-      f.append("payload", JSON.stringify({ op, lang, ...extra }));
+      f.append("payload", JSON.stringify({ op, lang, review_plan:op==="agent"||op==="reschedule", ...extra }));
       if (file && (op === "agent" || op === "upload")) f.append("file", file);
       let a: any;
       if (f.has("file")) {
@@ -541,7 +579,7 @@ function App() {
         attach(undefined);
         result(undefined);
       }
-      if (op === "selectDoc" || op === "approve") result(undefined);
+      if (op === "selectDoc" || op === "approve") result(op==="approve" && d.pending?.op==="schedule" ? a.last : undefined);
       if (
         ["translate", "report", "focus", "reschedule", "add", "edit"].includes(
           op,
@@ -581,6 +619,7 @@ function App() {
       if (rec.state === "recording") rec.stop();
       return;
     }
+    speechFailed("");
     let stream: MediaStream | undefined;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -592,7 +631,7 @@ function App() {
           f.append("file", await wav(e.data), "voice.wav");
           const a = await api(dictation === true ? "dictate" : "listen", f);
           set(await api("state"));
-          if (!a.text) throw Error("79");
+          if (!a.text){speechFailed(a.problem||"unavailable");throw Error("79")}
           confirmDraft(dictation === true);
           setNote(
             dictation === true
@@ -673,6 +712,9 @@ function App() {
   const warning = err > 0 && (
     <div role="alert" className="warning">
       {err===76 && !d && !sign && lang==="en" ? "Incorrect username or password." : tr[err]}
+      {d && err===79 && speechIssue && <button onClick={()=>{error(0);speechFailed("");document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus()}}>
+        {lang==="en" ? (speechIssue==="timeout"?"Speech timed out":speechIssue==="rate"?"Speech request limit reached":speechIssue==="empty"?"No words detected":"Speech unavailable")+" · Type your goal" : tr[42]}
+      </button>}
       {d && [75, 79, 130].includes(err) && (
         <button onClick={refreshState}>{tr[75]}</button>
       )}
@@ -687,7 +729,7 @@ function App() {
     replayTour(false);
     signup(!d);
   }
-  if (launch || d === undefined)
+  if (d === undefined)
     return (
       <div className="loading" role="status">
         {logo}
@@ -710,14 +752,49 @@ function App() {
       </div>
     );
   const how=lang==="en"?"How it works":tr[88]+" · "+tr[91];
-  const preview=<div className="productPreview" aria-hidden="true">
-    {logo}
-    <div className="previewGrid">
-      <div>{[28,84,30,105,91].map((n,i)=>{const I=[LayoutGrid,Target,Play,Activity,Sparkles][i];return <b key={n}><I/>{tr[n]}</b>})}</div>
-      <div><h2>{tr[28]}</h2><p>{tr[0]} · {tr[125]}</p>
-      <div className="miniGoal"><Target/><div><small>{tr[84]}</small><b>{guide[1]}</b><i/></div></div>
-      <div className="previewSteps">{[70,71,72,73].map(k=><b key={k}><CircleDot/>{tr[k]}</b>)}</div>
-      <div className="previewFocus"><Timer/><b>{tr[93]}</b><p>{tr[87]}</p></div></div>
+  const english = lang==="en";
+  const examples = english ? ["Map exam topics, schedule revision and check the submission date.","Prepare a meeting agenda, schedule unfinished work and review the day.","Track applications and rehearse interview questions in short sessions.","Break client work into milestones and check delivery dates."] : [guide[1],guide[0],guide[2],guide[3]];
+  const tourStages = english ? ["Goal input","Understanding","Document intelligence","Delay detection","Planning","Scheduling","Approval","Execution","Verification","Memory","Accountability"] : [84,69,68,38,70,71,148,72,73,3,36].map(n=>tr[n]);
+  const explanations = english ? ["Tell me what you need to finish, by voice or text.","Separate responsibilities and look for deadlines.","Find instructions in the original document.","Check missed blocks and repeated postponements.","Break the goal into manageable steps.","Find time around your existing commitments.","Check proposed dates and approve or cancel.","Use the available tools to save tasks and schedules.","Check the saved changes before reporting success.","Keep useful context when memory is enabled.","Review what is still open and choose a shorter next step."] : [42,87,68,33,28,2,148,1,4,3,40].map(n=>tr[n]);
+  const HeroIcon = tour===3 ? Mic : tour===2 ? Layers3 : Bot;
+  const fallback=<div className="orbitArt" aria-hidden="true">
+    <div className="axis"><div className="dial"><HeroIcon key={tour}/></div>
+      <div className="tile planner"><CalendarDays/><div>{Array.from({length:14},(_,i)=><i key={i}/>)}</div></div>
+      <div className="tile checks"><ListChecks/>{[0,1,2].map(i=><div key={i}><CheckCircle2/><i/></div>)}</div>
+      <div className="tile barsArt"><ChartNoAxesCombined/>{[32,62,48,87,100].map(h=><i key={h} style={{height:h+"%"}}/>)}</div>
+      <div className="tile timeArt"><Timer/></div>
+      <div className="tile notifyArt"><Bell/></div>
+      <div className="tile fileArt"><FileText/></div>
+    </div>
+  </div>;
+  const preview=<Space mode={tour===2?"graph":tour===3?"voice":tour===0&&!welcome?"problem":"hero"}
+    index={tour===2?node:tour===1?scenario:tour===4?2:-1}
+    pick={(i:number)=>{if(tour===2)pickNode(i);if(tour===1)pickScenario(i%4)}}>{fallback}</Space>;
+  const loginDemo=()=>work(async()=>{
+    await api("demo/login",{});
+    const user=await api("state");
+    if(!user?.temporaryDemo)throw Error("75");
+    guideTo(0);
+    enterWorkspace(user);
+    sessionStorage.removeItem("manual");
+    if(lang!==user.lang){
+      const form=new FormData();
+      form.append("payload",JSON.stringify({op:"language",lang}));
+      set(await api("run",form));
+    }
+  });
+  const judgeLabel=["Try Judge Demo","జడ్జి డెమో ప్రయత్నించండి","जज डेमो आज़माएँ","நடுவர் டெமோவை முயலுங்கள்","ತೀರ್ಪುಗಾರರ ಡೆಮೊ ಪ್ರಯತ್ನಿಸಿ","ജഡ്ജ് ഡെമോ പരീക്ഷിക്കുക","বিচারক ডেমো দেখুন","परीक्षक डेमो वापरा","જજ ડેમો અજમાવો","ਜੱਜ ਡੈਮੋ ਅਜ਼ਮਾਓ","ବିଚାରକ ଡେମୋ ଦେଖନ୍ତୁ"][Object.keys(languages).indexOf(lang)];
+  if(!d && welcome)return <div className="landing galaxy">
+    <header>{logo}{tools}<button className="soft publicSign" onClick={()=>{finishTour();signup(false);setWelcome(false)}}>{tr[8]}</button></header>
+    <div className="showcase">
+      <section className="heroCopy"><small><Sparkles/> KaryaFlow AI　 /　 {tr[91]}</small>
+      <h1>{english?"From intention":tr[5]}<br/><em>{english?"to action.":tr[6]}</em></h1>
+      <p>{english?"Your multilingual AI productivity partner that helps you stop procrastinating and get things done.":tr[87]+" "+tr[42]}</p>
+      <div className="line"><button className="primary begin" onClick={()=>setWelcome(false)}>{english?"Get Started":guide[8]} <ArrowRight/></button>
+      <button className="soft tryDemo" disabled={busy} onClick={loginDemo}><Play/>{judgeLabel}</button></div>
+      {warning}
+      <button className="learn" onClick={()=>{stepTour(2);setWelcome(false)}}><Layers3/>{how}<ArrowRight/></button></section>
+      {preview}
     </div>
   </div>;
   if (!d && guest) return (
@@ -727,17 +804,21 @@ function App() {
     <div className="landing">
       <header>{logo}{tools}</header>
       <div className="showcase"><section className="tour" aria-live="polite">
-        <div className="line"><small>KaryaFlow AI · {numbers(tour+1)} / {numbers(4)}</small>
+        <div className="line"><small>KaryaFlow AI · {numbers(tour+1)} / {numbers(5)}</small>
           <button className="skipTour" onClick={finishTour}>{guide[7]}</button>{!d&&<button onClick={()=>setGuest(true)}>{deskLabels[0]}</button>}</div>
 
-        <h1>{tour===0?<>{tr[5]} <em>{tr[6]}</em></>:[tr[5],tr[91],tr[92],tr[15]][tour]}</h1>
-        <p>{[lang==="en"?"Turn everyday goals into doable steps, in your language.":tr[87]+" "+tr[42],[84,69,70,71,72,73,3].map(k=>tr[k]).join(" → "),guide[9],guide[10]][tour]}</p>
-        <div className="steps" aria-label={numbers(tour+1)+"/4"}>{[0,1,2,3].map(n=><i key={n} className={n<=tour?"filled":""}/>)}</div>
-        <div className="benefits" key={tour}>{[[guide[0],tr[87],tr[105]],[guide[1],guide[2],guide[3]],[tr[70],tr[72],tr[73]],[tr[21],tr[94],tr[24]]][tour].map((v,i)=>{const I=[CalendarDays,Zap,ChartNoAxesCombined][i];return <div key={v}><I/><div><b>{v}</b><p>{[[tr[28],tr[40],tr[83]],[tr[108],tr[30],tr[106]],[tr[69],tr[71],tr[3]],[tr[19],tr[122],tr[15]]][tour][i]}</p></div></div>})}</div>
-        <div className="examples">{[ [guide[6],tr[40]], [tr[28],tr[97]], [guide[1],guide[2],guide[3]],Object.values(languages)][tour].map(v=><span key={v}>{v}</span>)}</div>
+        <h1>{english ? [<>When everything feels <em>overdue.</em></>,"What’s on your plate?","How your agent works","Speak your language","Try a day with KaryaFlow"][tour] : [tr[5]+" "+tr[6],tr[91],tr[92],tr[15],deskLabels[0]][tour]}</h1>
+        <p>{english ? ["When deadlines collide it’s hard to decide where to start. Pick one small step, protect time for it and recover when plans change.","Pick a scenario to see where to start.","Select a step to explore the workflow.","Speak a goal, translate a document or listen to your plan.","Illustrative example only. Nothing is saved to your account."][tour] : [tr[87],tr[42],guide[9],guide[10],deskLabels[0]][tour]}</p>
+        {!d&&warning}
+        <div className="steps" aria-label={numbers(tour+1)+"/5"}>{[0,1,2,3,4].map(n=><i key={n} className={n<=tour?"filled":""}/>)}</div>
+        {tour===0 && <div className="benefits" key={tour}>{[guide[0],tr[87],tr[105]].map((v,i)=>{const I=[CalendarDays,Zap,ChartNoAxesCombined][i];return <div key={v}><I/><div><b>{v}</b><p>{[tr[28],tr[40],tr[83]][i]}</p></div></div>})}</div>}
+        {tour===1 && <><div className="choices">{(english?["Student","Professional","Job seeker","Freelancer"]:[guide[1],guide[0],guide[2],guide[3]]).map((v,i)=>{const I=[BookOpen,Layers3,UserRound,CalendarDays][i];return <button key={i} aria-pressed={scenario===i} onClick={()=>pickScenario(i)}><I/>{v}</button>})}</div><p>{examples[scenario]}</p></>}
+        {tour===2 && <><div className="choices nodes">{tourStages.map((v,i)=><button key={i} aria-pressed={node===i} onClick={()=>pickNode(i)}>{numbers(i+1)} · {v}</button>)}</div><p>{explanations[node]}</p></>}
+        {tour===3 && <div className="choices">{Object.entries(languages).map(([code,v])=><button key={code} disabled={busy} aria-pressed={code===lang} onClick={()=>{if(d)run("language",{lang:code});else{sessionStorage.manual="yes";choose(code)}}}>{v}</button>)}</div>}
+        {tour===4 && <div className="sample">{(english?["Tomorrow · Outline the assignment","Friday · Rehearse interview answers","Next week · Review project milestones"]:[guide[1],guide[2],guide[3]]).map(v=><p key={v}><CalendarDays/> {v}</p>)}<button onClick={()=>stepTour(0)}><RotateCw/>{how}</button>{!d&&<><button className="soft" disabled={busy} onClick={loginDemo}>{judgeLabel}</button><button onClick={()=>{finishTour();signup(false)}}>{tr[8]}</button></>}</div>}
         <div className="line">
           {tour>0 ? <button onClick={()=>stepTour(tour-1)}>{tr[55]}</button> : !d && <button onClick={()=>{finishTour();signup(false)}}>{tr[8]}</button>}
-          <button className="primary" onClick={()=>tour===3?finishTour():stepTour(tour+1)}>{tour===3?guide[8]:tr[56]} <ArrowRight/></button>
+          <button className="primary" onClick={()=>tour===4?finishTour():stepTour(tour+1)}>{tour===4?(english&&!d?"Create Account":guide[8]):tr[56]} <ArrowRight/></button>
         </div>
       </section>{preview}</div>
     </div>
@@ -761,14 +842,21 @@ function App() {
             </h1>
             <p>{lang==="en"?"Plan your day, work through blockers and finish what matters.":tr[87]}</p>
             <div className="line"><button className="soft" onClick={()=>setGuest(true)}>{deskLabels[0]}</button>
-            <button onClick={()=>{reveal(false);stepTour(0)}}>{how}<ArrowRight/></button></div>{preview}
+            <button onClick={()=>{reveal(false);revealConfirm(false);stepTour(0)}}>{how}<ArrowRight/></button></div>{preview}
           </section>
           <form
             className="auth card"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              const fields = Object.fromEntries(new FormData(e.currentTarget));
+              const form = new FormData(e.currentTarget);
+              if(sign && form.get("confirmPassword")!==form.get("password")){
+                const confirm=e.currentTarget.querySelector<HTMLInputElement>("[name=confirmPassword]")!;
+                confirm.setCustomValidity(english?"Passwords must match.":tr[10]+" ≠ "+tr[10]);
+                confirm.reportValidity();
+                return;
+              }
+              const fields = {name:form.get("name"),password:form.get("password")};
               if (
                 String(fields.name).length < 3 ||
                 String(fields.password).length < 10
@@ -793,6 +881,7 @@ function App() {
               });
             }}
           >
+
             <small>
               <Sparkles /> {tr[91]}
             </small>
@@ -823,15 +912,22 @@ function App() {
                 <button className="eye" type="button" aria-pressed={showPass} aria-label={lang==="en"?(showPass?"Hide password":"Show password"):tr[10]+" · "+tr[125]} onClick={()=>reveal(!showPass)}>{showPass?<EyeOff/>:<Eye/>}</button>
               </div>
             </label>
+            {sign && <label>{english?"Confirm password":tr[10]+" · 2"}<div className="input"><LockKeyhole/><input name="confirmPassword" autoComplete="new-password" type={showConfirm?"text":"password"} maxLength={128} onInput={e=>e.currentTarget.setCustomValidity("")}/>
+                <button className="eye" type="button" aria-pressed={showConfirm} aria-label={english?(showConfirm?"Hide password confirmation":"Show password confirmation"):tr[10]+" · 2 · "+tr[125]} onClick={()=>revealConfirm(!showConfirm)}>{showConfirm?<EyeOff/>:<Eye/>}</button>
+              </div></label>}
             {warning}
             <button className="primary" disabled={busy}>
               {busy ? tr[18] : tr[sign ? 7 : 8]}
               <ArrowRight />
             </button>
+            <div className="authDivider" role="separator"/>
+            <button type="button" className="judgeEntry" disabled={busy} onClick={loginDemo}>
+              <Play/>{busy?tr[18]:judgeLabel}
+            </button>
             <button
-              type="button"
+              type="button" className="switchAuth"
               onClick={() => {
-                reveal(false);signup(!sign);
+                reveal(false);revealConfirm(false);signup(!sign);
                 error(0);
               }}
             >
@@ -1127,7 +1223,28 @@ function App() {
   const finished=todayTasks.filter(t=>t.done).length;
   const percentDone=todayTasks.length?Math.round(100*finished/todayTasks.length):0;
   const startFocus=<button className="primary" disabled={!!left} onClick={()=>run("focus",{minutes:a.minutes})}><Play/>{lang==="en"?"Start focus":tr[30]} · {numbers(Math.min(a.next?.minutes||25,a.minutes))} {tr[45]}</button>;
-  const spotlight=<section className="card spotlight"><b><Target/>{lang==="en"?"Next best action":tr[40]}</b><h2>{a.next?.title||tr[87]}</h2><p>{a.next?fmt(a.next.start)+" · "+tr[46]+" "+numbers(a.next.priority):tr[42]}</p>{startFocus}
+  const keys=Object.keys(stages);
+  const event=events[0];
+  const stateList=keys.map((key,i)=>{
+    if(busy && stage)return stage===key?"processing":"pending";
+    if(Number(event?.status)>0)return event.trace?.includes(key)?"failed":"pending";
+    const trace=last?.trace?.filter((v:string)=>!v.startsWith("Deadline conflicts"))||[];
+    if(d.pending?.op==="schedule" && i>=5)return i===5?"waiting":"pending";
+    return trace[i]?.includes("skipped")?"skipped":trace[i]?"completed":"pending";
+  });
+  const guideSteps=[
+    ["Start with an overdue sample. Look at the risk score and next action.",0],
+    ["Choose a goal below. Edit the text or use the microphone.",5],
+    ["Submit the goal. Review the method and proposed times. Approve or cancel.",5],
+    ["Open the sample course notice. No upload needed.",7],
+    ["Expand Submit the portfolio and choose the date printed in the original.",7],
+    ["Choose Add task. Review the time block and approve it once.",7],
+    ["Check the saved schedule and use Undo before changing other tasks.",9],
+    ["Review the missed block and the sample reviewer follow-up.",0],
+    ["Explore the focus timer, memory and progress charts.",6],
+    ["Voice Agents and Cowork require authorized workspace setup. No external message was sent.",9],
+  ] as const;
+  const spotlight=<section className="card spotlight">{tab===0&&<Space mode="progress" progress={percentDone/100}/>}<b><Target/>{lang==="en"?"Next best action":tr[40]}</b><h2>{a.next?.title||tr[87]}</h2><p>{a.next?fmt(a.next.start)+" · "+tr[46]+" "+numbers(a.next.priority):tr[42]}</p>{startFocus}
   {a.next && icon(27,Volume2,()=>run("speak",{text:a.next.title}))}</section>;
   const trend = (
     <section className="card weekly">
@@ -1373,6 +1490,19 @@ function App() {
               {icon(31, Square, () => run("stop"))}
             </div>
           )}
+          {d.judge && <details className="judge card" open>
+            <summary><Sparkles/> Explore KaryaFlow AI · 2 min <small>{d.temporaryDemo?"Private demo · 30 minutes · use sample data only":"Sample workspace · resets on sign-in"}</small></summary>
+            <p><b>{guideStep+1} / 10</b>　{guideSteps[guideStep][0]}</p>
+            <div className="line">
+              <button disabled={!guideStep} onClick={()=>{guideTo(guideStep-1);change(guideSteps[guideStep-1][1])}}><ChevronLeft/> Back</button>
+              <button className="primary guideNext" onClick={()=>{const i=(guideStep+1)%10;guideTo(i);change(guideSteps[i][1])}}>{guideStep===9?"Replay":"Next"} <ArrowRight/></button>
+              <button onClick={()=>{change(5);type("I have an assignment tomorrow, an interview on Friday and a project submission next week. Help me plan and complete everything.")}}>Try a goal</button>
+              <button onClick={()=>{change(5);type("రేపు exam ఉంది, శుక్రవారం interview ఉంది.");run("language",{lang:"te"})}}>తెలుగు</button>
+              <button onClick={()=>{change(7);const i=d.docs.findIndex((doc:any)=>doc.name==="Sample - course office.txt");if(i>=0&&i!==d.docs.length-1)run("selectDoc",{id:String(i)})}}>Sample document</button>
+              {[9,6,3,8].map(i=><button key={i} onClick={()=>change(i)}>{titleFor(i)}</button>)}
+              <button className="resetDemo" onClick={()=>{if(confirm("Reset only this sample workspace?"))work(async()=>{await api("demo/reset",{});location.reload()})}}><RotateCw/> Reset Demo</button>
+            </div>
+          </details>}
           <div className={"page view"+tab} key={tab}>
             {refreshing ? (
               <div
@@ -1661,6 +1791,25 @@ function App() {
                                 {doc.source === "Local" ? tr[66] : tr[94]}
                               </p>
                               <div className="reply preview">{doc.text}</div>
+                              <h3>{english?"Source evidence":tr[68]}</h3>
+                              {!d.evidence?.length && <p>{english?"No labeled fields or deadlines detected. Check the original.":tr[61]}</p>}
+                              {d.evidence?.map((r:any,i:number)=><details key={doc.desk_hash+i} className="evidence">
+                                <summary>{r.quote}</summary>
+                                {r.action && <form onSubmit={e=>{
+                                  e.preventDefault();
+                                  const form=new FormData(e.currentTarget);
+                                  run("add",{text:String(form.get("title")).trim(),document_key:doc.desk_hash,quote:r.quote,confirmed_due:form.get("due")==="none"?null:form.get("due")});
+                                }}>
+                                  <label>{tr[1]}<input required name="title" maxLength={240} defaultValue={r.quote.slice(0,240)}/></label>
+                                  <label>{english?"Confirm deadline from source":tr[68]}<select required name="due" defaultValue="">
+                                    <option disabled value="">{english?"Check the original before choosing":tr[68]}</option>
+                                    <option value="none">{english?"No confirmed deadline":tr[61]}</option>
+                                    {r.dates.map((date:string)=><option key={date}>{date}</option>)}
+                                  </select></label>
+                                  <button className="soft" disabled={busy}>{tr[29]} →</button>
+                                </form>}
+                                {!r.action && <small>{doc.name}</small>}
+                              </details>)}
                             </>
                           ) : (
                             <button onClick={() => picker.current?.click()}>
@@ -1705,6 +1854,7 @@ function App() {
                   </>
                 )}
                 {tab===0 && <div className="dashboard">
+                  <Coach key={d.name} data={d} time={time} focus={startFocus} lang={lang} tr={tr}/>
                   <div className="stats pulse">{spotlight}
                     <section className="card metric"><b><CheckCircle2/>{tr[0]}</b><strong>{finished}/{todayTasks.length}</strong><div className="meter" style={{background:"conic-gradient(var(--violet) "+percentDone+"%,var(--border) 0)"}}><b>{percentDone}%</b></div><small>{tr[32]}</small></section>
                     <section className="card metric"><b><Timer/>{tr[30]}</b><strong>{numbers(a.focus)} <small>{tr[45]}</small></strong><button onClick={()=>change(6)}>{tr[93]} <ArrowRight/></button></section>
@@ -1722,6 +1872,9 @@ function App() {
                 </div>}
                 {tab===5 && <div className="agentRail">
                   <section className="card"><h2><Layers3/>{tr[97]}</h2>
+                  <Space mode="live" states={stateList} index={inspect} pick={inspectNode}/>
+                  <div className="liveKeys">{keys.map((k,i)=><button key={k} aria-pressed={inspect===i} onClick={()=>inspectNode(i)}>{tr[stages[k]]} · {stateList[i]}</button>)}</div>
+                  <p>{explanations[[1,2,3,4,5,7,8,9][inspect]]}</p>
                   {busy?<p role="status">{tr[stages[stage]||18]}…</p>:events[0]&&Number(events[0].status)>0?ops(events.slice(0,1)):last?<details open><summary>{tr[63]} · {fmt(last.at)}</summary>{workflow}</details>:empty(64)}
                   <button onClick={()=>change(4)}>{tr[4]} <ArrowRight/></button></section>{spotlight}
                   <section className="card"><h2>{titleFor(9)}</h2><p>{tr[82]} · {open.length}</p><button onClick={()=>change(9)}>{deskLabels[4]} · {deskLabels[7]} <ArrowRight/></button></section>
@@ -2134,7 +2287,7 @@ function App() {
                 )}
                 {tab === 6 && (
                   <div className="split">
-                    <section className="card studio">
+                    <section className="card studio"><Space mode="focus" progress={left&&f?1-left/Math.max(1,(Date.parse(f.end)-Date.parse(f.start))/1000):0}/>
                       <small>
                         <Timer />
                         {tr[remaining ? 116 : 30]} · {tr[83]} {numbers(a.focus)}{" "}
@@ -2348,7 +2501,7 @@ function App() {
                             </h3>
                             <p>
                               {tr[65]} · {numbers(v?.success || 0)}　{tr[126]} ·{" "}
-                              {numbers(v?.failed || 0)} {v?.latencyMs!=null && <small> · {numbers(v.latencyMs)} ms</small>}
+                              {numbers(v?.failed || 0)} {!!(v?.success||v?.failed)&&<small> · {numbers(Math.round(100*(v.success||0)/((v.success||0)+(v.failed||0))))}% {tr[65]}</small>} {v?.latencyMs!=null && <small> · {numbers(v.latencyMs)} ms</small>}
                             </p>
                             <p>
                               {tr[142]} ·{" "}
@@ -2423,6 +2576,19 @@ audioTools
                     <button onClick={() => run("auto")}>
                       {tr[38]} {d.auto ? "✓" : "–"}
                     </button>
+                    <details className="preferences"><summary><Clock3/> {english?"Work hours & check-ins":tr[30]+" · "+tr[38]} · IST</summary>
+                      <form key={JSON.stringify(d.preferences)} onSubmit={e=>{
+                        e.preventDefault();
+                        const preferences=Object.fromEntries(Array.from(new FormData(e.currentTarget),([key,v])=>[key,Number(v)]));
+                        run("preferences",{preferences});
+                      }}>
+                      <small>{english?"Choose a work window of at least 3 hours. Check-ins appear on Overview only. Equal quiet hours disable silence.":tr[38]}</small>
+                      {([["start","Work starts",7,0,23],["end","Work ends",23,1,24],["focus","Focus minutes",25,5,60],["quiet","Quiet from",22,0,23],["resume","Resume at",7,0,23]] as const).map(([key,label,v,min,max])=><label key={key}>{label}<input type="number" required min={min} max={max} name={key} defaultValue={d.preferences?.[key]??v}/></label>)}
+                      <label>Check-in snooze<select name="interval" defaultValue={d.preferences?.interval??0}>{[0,30,60,120,240].map(v=><option key={v} value={v}>{v?v+" "+tr[45]:"Off"}</option>)}</select></label>
+                      <button disabled={busy} className="soft"><Check/> {english?"Save preferences":tr[50]}</button>
+                      <button type="button" disabled={busy||!d.preferences} onClick={()=>{if(window.confirm(tr[52]))run("preferences")}}>{english?"Reset":tr[52]}</button>
+                      </form>
+                    </details>
                     <button className="reviewTour" onClick={()=>{replayTour(true);stepTour(0)}}>{how}</button>
                     <button onClick={install ? installNow : () => change(11)}>{tr[100]}</button>
                     <button onClick={logOut}>{tr[13]}</button>
@@ -2434,8 +2600,8 @@ audioTools
                     <div role="status" data-install={isInstalled?"installed":install?"ready":installation}>
                       {isInstalled ? "✓ Installed" : install ?
                         <button className="primary" onClick={installNow}>{tr[100]}</button> :
-                        installation==="accepted" || installation==="waiting" ? <progress/> :
-                        <><p>{tr[129]}</p>{(/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1)) && <p>Safari → Share → Add to Home Screen</p>}</>}
+                        installation==="accepted" ? <p>Installation requested · {tr[100]}</p> : installation==="waiting" ? <progress/> :
+                        <><p>{tr[129]}</p>{english && <p>Chrome or Edge → Menu → Install KaryaFlow AI, when available.</p>}{(/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1)) && <p>Safari → Share → Add to Home Screen</p>}</>}
                     </div>
                   </div>
                 )}
@@ -2445,7 +2611,14 @@ audioTools
           {pending && (
             <div className="overlay">
               <section className="card">
-                <h2>{pending.op === "proposal" ? tr[148] : tr[52]}</h2>
+                <h2>{["schedule","proposal"].includes(pending.op) ? tr[148] : tr[52]}</h2>
+                {pending.op==="schedule" && <div className="planReview">
+                  <b>{english?"Review schedule":tr[2]} · {pending.method}</b>
+                  {pending.notice && <p role="status">{pending.notice}</p>}
+                  {pending.slots.map((slot:any)=><p key={slot.id}><strong>{slot.title}</strong><br/>{fmt(slot.start)} · {slot.minutes} {tr[45]} · {tr[46]} {slot.priority}{slot.deadline && " · "+slot.deadline}</p>)}
+                  {pending.plan?.text?.startsWith("Draft ·") && <pre>{pending.plan.text}</pre>}
+                  <small>{english?"Approve within 10 minutes or cancel to revise.":tr[48]+" / "+tr[148]}</small>
+                </div>}
                 {pending.op === "proposal" && (
                   <p>
                     {pending.source} · {pending.action}
@@ -2460,13 +2633,13 @@ audioTools
                 </p>
                 <div className="line">
                   <button onClick={() => run("cancel")}>
-                    {tr[pending.op === "proposal" ? 48 : 53]}
+                    {tr[["schedule","proposal"].includes(pending.op) ? 48 : 53]}
                   </button>
                   <button
                     className="primary"
                     onClick={() => run("approve", { id: pending.nonce })}
                   >
-                    {tr[pending.op === "proposal" ? 148 : 49]}
+                    {tr[["schedule","proposal"].includes(pending.op) ? 148 : 49]}
                   </button>
                 </div>
               </section>

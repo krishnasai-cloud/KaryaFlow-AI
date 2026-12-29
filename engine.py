@@ -1,7 +1,7 @@
 from core import *
 from copy import deepcopy
 from functools import wraps
-from execution_desk import DeskError, apply as desk_apply, desk_view, require_ready, remove_task, source_hash
+from execution_desk import evidence_lines, DeskError, apply as desk_apply, desk_view, require_ready, remove_task, source_hash
 
 running = {}
 
@@ -52,7 +52,15 @@ def execute(s):
     if s["slots"]:
         for slot in s["slots"]:
             d["tasks"] = [a for a in d["tasks"] if a["id"] != slot["id"]] + [slot]
-        if op == "add" and d["docs"]:
+        if op=="add" and x.quote:
+            doc=d["docs"][-1] if d["docs"] else None
+            if not doc or x.document_key!=source_hash(doc) or x.quote not in doc["text"]:
+                raise HTTPException(409,"Document changed")
+            tid=s["slots"][0]["id"]
+            meta=d.setdefault("execution",{}).setdefault(tid,{})
+            meta["source"]=dict(document=doc["name"],document_hash=x.document_key,quote=x.quote,
+                date=x.confirmed_due,date_basis="reviewed ISO date" if x.confirmed_due else "excerpt only",linked_at=stamp())
+        elif op == "add" and d["docs"]:
             prior = d.get("last") or {}
             doc = d["docs"][-1]
             if (prior.get("intent") == "actions" and x.text in doc["text"]
@@ -74,6 +82,10 @@ def execute(s):
         change = d.get("_undo")
         if not change or x.id != change["id"] or schedule_version(d) != change["after"]:
             raise HTTPException(409, "Schedule changed or undo expired")
+        restored={t["id"] for t in change["before"]}
+        for task in d["tasks"]:
+            if task["id"] not in restored:
+                d.get("execution",{}).pop(task["id"],None)
         d["tasks"] = change["before"]
         del d["_undo"]
         reply = "Previous schedule restored."
@@ -139,6 +151,11 @@ def execute(s):
                     m.pop("source", None)
                 if (m.get("receipt", {}).get("source") or {}).get("document_hash") == h:
                     m["receipt"]["source"] = None
+    elif op=="preferences":
+        if x.preferences:
+            d["preferences"]=x.preferences.model_dump()
+        else:
+            d.pop("preferences",None)
     elif op == "auto":
         d["auto"] = not d.get("auto", False)
     elif op == "editGoal":
@@ -264,6 +281,31 @@ def remember(s):
     return dict(d=d)
 
 
+def checkpoint(s):
+    d, x = s["d"], s["x"]
+    pending = d.get("pending") or {}
+    if x.op=="approve" and pending.get("op")=="schedule":
+        if (x.id!=pending["nonce"] or schedule_version(d)!=pending["version"]
+                or stamp()>pending["expires"] or any(t["end"]<=stamp() for t in pending["slots"])):
+            raise HTTPException(409, "Preview expired. Cancel and plan again.")
+        d.pop("pending")
+        command = Command.model_validate(pending["command"])
+        return dict(d=d, x=command, slots=pending["slots"], method=pending["method"],
+                    source=pending["source"], plan=Plan.model_validate(pending["plan"]) if pending["plan"] else None,
+                    trace=pending["trace"][:-1]+["Scheduling · approved"])
+    if x.review_plan and s["slots"] and (x.op in ("agent","reschedule") or (x.op=="add" and x.quote)):
+        d["pending"] = dict(op="schedule",nonce=secrets.token_hex(12), version=schedule_version(d),
+            expires=(now()+timedelta(minutes=10)).isoformat(), label=x.text, slots=s["slots"],
+            method=s["method"],source=s.get("source",""),command=x.model_dump(mode="json"),
+            plan=s["plan"].model_dump(mode="json") if s.get("plan") else None,trace=s["trace"])
+        if s["method"]=="Local rules" and x.op=="agent" and d["lang"]=="en":
+            d["pending"]["notice"]="Local planning · Review dates before approving. Unspecified dates remain open."
+        d["last"]=dict(at=stamp(),trace=s["trace"]+["Awaiting approval"],method=s["method"],
+                       reply="",ids=[],source=s.get("source",""),intent=x.intent,risk=s["analysis"]["risk"])
+        return dict(d=d, trace=d["last"]["trace"])
+    return dict(trace=s["trace"])
+
+
 graph = StateGraph(State)
 prev = START
 for node in (
@@ -272,27 +314,100 @@ for node in (
     detect,
     planning,
     schedule,
+    checkpoint,
     execute,
     evaluate,
     remember,
 ):
     graph.add_node(node.__name__, track(node))
-    graph.add_edge(prev, node.__name__)
+    if prev=="checkpoint":
+        graph.add_conditional_edges(prev, lambda s: END if (s["d"].get("pending") or {}).get("op")=="schedule" and s["x"].op!="cancel" else "execute")
+    else:
+        graph.add_edge(prev, node.__name__)
     prev = node.__name__
 graph.add_edge(prev, END)
 workflow = graph.compile()
 
 
+def judge_workspace():
+    """Generate fictional examples with the same scheduler and tools as ordinary tasks."""
+    d=dict(judge=True, tasks=[],history=[],hub={},sessions=[],lang="en",memory=True,
+           preferences=Preferences(focus=15).model_dump(),docs=[])
+    today=now()
+    due=(today+timedelta(days=3)).date().isoformat()
+    doc=dict(name="Sample - course office.txt",source="Local",
+             text=f"From: Sample Course Office\nTo: Demo student\nSubject: Portfolio review\nSubmit the portfolio by {due}")
+    d["docs"].append(doc)
+    def apply_command(**fields):
+        d.update(workflow.invoke(dict(d=d,x=Command(**fields)))["d"])
+    for title,offset in [("Read assignment brief",-90),("Outline assignment",-40),
+                         ("Rehearse interview answers",15),("Project submission checklist",50),
+                         ("Daily focus session",90),("Ask reviewer for feedback",125)]:
+        apply_command(op="add",text="Sample · "+title,start=today+timedelta(minutes=offset),minutes=15)
+        if offset==-90:
+            apply_command(op="complete",id=d["tasks"][-1]["id"])
+    desk_apply(d,"followup",d["tasks"][-1]["id"],
+               dict(owner="Sample reviewer",ask="Could you review the project outline?",
+                    check_on=today.date().isoformat()),stamp())
+    desk_apply(d,"source",d["tasks"][3]["id"],dict(document_hash=source_hash(doc),
+               quote=doc["text"].splitlines()[-1],date=due,confirmed=True),stamp())
+    d.pop("last",None)  # Samples are not a live agent response.
+    return d
+
+
+@app.post("/api/demo/login")
+def demo_login(req: Request,response: Response):
+    """Issue a new disposable identity. No registered user's session or password is reused."""
+    if req.cookies.get("flow"):
+        try:
+            account(req)
+        except HTTPException as exc:
+            if exc.status_code!=401:
+                raise
+        else:
+            raise HTTPException(409,"Sign out before starting a demo")
+    now_s=int(time.time())
+    hour=now_s//3600
+    name=DEMO_PREFIX+secrets.token_hex(20)
+    token=secrets.token_urlsafe(32)
+    with db.begin() as conn:
+        demo_charge(conn,"starts:"+str(hour),100,(hour+1)*3600)
+        d=judge_workspace()
+        d["_demo_id"]=name
+        conn.execute(users.insert().values(name=name,password=None,token=digest(token),
+                     state=d,version=0,expiry=now_s+DEMO_TTL))
+    response.set_cookie("flow",token,max_age=DEMO_TTL,httponly=True,samesite="strict",
+                        secure=HOSTED or os.getenv("SECURE_COOKIE")=="1")
+    return {"ready":True}
+
+
+@app.post("/api/demo/reset")
+def reset_demo(req: Request):
+    u=account(req)
+    if u.state.get("judge") is not True or is_admin(u.name):
+        raise HTTPException(403,"Demo workspace required")
+    if u.name in running:
+        raise HTTPException(409,"Operation already running")
+    u.state.clear()
+    u.state.update(judge_workspace())
+    if u.name.startswith(DEMO_PREFIX):
+        u.state["_demo_id"]=u.name
+    save(u,{"demoReset":1})
+    return view(u)
+
+
 def view(u):
     d = u.state
     return dict(
-        **{k: v for k, v in d.items() if k not in ("docs", "applied", "hub", "_undo")},
+        **{k: v for k, v in d.items() if k not in ("docs", "applied", "hub", "_undo", "_demo_id")},
         undoId=d["_undo"]["id"] if d.get("_undo") and d["_undo"]["after"]==schedule_version(d) else None,
-        name=u.name,
+        name="Judge" if u.name.startswith(DEMO_PREFIX) else u.name,
+        temporaryDemo=u.name.startswith(DEMO_PREFIX),
         analysis=stats(d),
-        admin=is_admin(u.name),
+        admin=not d.get("judge") and is_admin(u.name),
         studioPending=bool(d["hub"].get("Content Studio",{}).get("job")),
-        **(dict(provider=availability(),hub=d["hub"]) if is_admin(u.name) else {}),
+        **(dict(provider=availability(),hub=d["hub"]) if not d.get("judge") and is_admin(u.name) else {}),
+        evidence=evidence_lines(d["docs"][-1]) if d["docs"] else [],
         docs=[dict(**doc, desk_hash=source_hash(doc)) for doc in d["docs"]],
         desk=desk_view(d, stamp()[:10]),
     )
@@ -337,6 +452,8 @@ def run(req: Request, payload: str = Form(), file: UploadFile | None = File(None
         return view(u)
     if u.name in running:
         raise HTTPException(409, "Operation already running")
+    if u.state.get("judge") and x.op in ("agent","reschedule"):
+        x.review_plan=True
     if x.op in ("agent", "speak", "upload", "translate") or (x.op == "approve" and (u.state.get("pending") or {}).get("action") == "study"):
         provider_budget(u)
     if x.op == "speak":
@@ -401,7 +518,7 @@ def run(req: Request, payload: str = Form(), file: UploadFile | None = File(None
         running.pop(u.name, None)
     if before["tasks"] != u.state["tasks"]:
         u.state.pop("_undo", None)
-        if x.op in ("edit", "reschedule"):
+        if x.op in ("edit", "reschedule") or (requested=="approve" and pending.get("op")=="schedule"):
             u.state["_undo"] = dict(id=secrets.token_hex(12), before=before["tasks"],
                                     after=schedule_version(u.state))
     old={t["id"]:t for t in before["tasks"]}
@@ -414,7 +531,13 @@ def run(req: Request, payload: str = Form(), file: UploadFile | None = File(None
     if requested in ("focus","add","complete","upload"):
         usage.pop(requested)
     if requested=="agent":
+        if u.state.get("pending"):
+            usage["planPreview"]=1
+        else:
+            usage["agentFinished"]=1
         usage["language/"+u.state["lang"]] = 1
+    if requested=="approve" and pending.get("op")=="schedule" and pending["command"]["op"]=="agent":
+        usage["agentFinished"]=1
     save(u,usage)
     return view(u)
 
@@ -449,6 +572,11 @@ def studio_route(
     return dict(**view(u), audio=audio)
 
 
+def speech_problem(state,provider):
+    status=state["hub"].get(provider,{}).get("status")
+    return {"Timeout":"timeout","429":"rate","Empty":"empty"}.get(status,"unavailable")
+
+
 @app.post("/api/dictate")
 def dictate(req: Request, file: UploadFile):
     u = account(req)
@@ -465,7 +593,7 @@ def dictate(req: Request, file: UploadFile):
             samples = audio.readframes(frames)
             if len(samples)!=frames*2 or not any(samples):
                 raise HTTPException(422, "No complete speech recording")
-    except (EOFError, wave.Error, struct.error):
+    except (EOFError, wave.Error, struct.error, OverflowError):
         raise HTTPException(422, "Invalid WAV recording")
     data = call(
         u.state,
@@ -486,6 +614,7 @@ def dictate(req: Request, file: UploadFile):
     save(u,{"dictate":1})
     data = data or {}
     return dict(
+        problem=None if data else speech_problem(u.state,"Dictate"),
         text=data.get("text", ""),
         lang=(data.get("language_code") or "").split("-")[0],
         notes=data.get("output") or "",
@@ -510,6 +639,7 @@ def listen(req: Request, file: UploadFile):
     )
     save(u,{"voice":1})
     return dict(
+        problem=None if r else speech_problem(u.state,"Saaras"),
         text=(r or {}).get("transcript", ""),
         lang=((r or {}).get("language_code") or "").split("-")[0],
     )
@@ -624,6 +754,8 @@ def sweep():
         ).all()
     for u in rows:
         d = u.state
+        if u.expiry and u.expiry<=time.time() and u.name.startswith(DEMO_PREFIX):
+            continue
         if d.get("pending") or not any(
             not t["done"] and t["end"] < stamp() and t["delays"] < 3 for t in d["tasks"]
         ):

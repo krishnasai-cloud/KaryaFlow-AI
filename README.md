@@ -7,11 +7,53 @@
   <p><strong>Sarvam Year-End Hackathon 2026 · Resolution 05 — Stop Procrastinating</strong></p>
 </div>
 
-> **Day 4 · 28 December 2026.** Local verification covers the changes below. The last documented Render verification was on the Day 2 commit. Verify the hosted workflow after an approved release.
+> **Day 5 · 29 December 2026 · Local WebGL build.** Local verification covers the changes below. Render served GitHub main at 1c43275 during the 29 December check. Its health probe passed after a transient homepage failure. **Try Judge Demo is local only** until the Day 5 changes are published and deployed.
 
 | Automated tests | Language interfaces | Sarvam product categories | Persistence |
 | :---: | :---: | :---: | :---: |
-| **47 passed locally** | **11 checked in browser** | **9 with live success evidence** | **Local PostgreSQL restart verified** |
+| **56 passed locally** | **11 checked in browser** | **8 live + 1 historical** | **Local PostgreSQL restart verified** |
+
+The local Edge suites passed, including simultaneous demo sessions, approval, undo, admin access checks and responsive navigation. The three-goal student regression uses local planning. Voice Agents and Cowork passed local bridge checks only. See the [QA record](HACKATHON_EVIDENCE.md) for live provider results, planning limitations and release checks.
+
+## Explore KaryaFlow AI in two minutes
+
+KaryaFlow helps people who know what they need to finish but have trouble starting. Review an assignment deadline, choose a realistic time block, and recover a missed task without losing the original instruction. The same approach helps a job seeker prepare for interviews or a freelancer track a client review.
+
+![Interactive productivity scene](assets/3d-welcome.png)
+
+Choose **Try Judge Demo** below **Create account** or **Sign in**, or on the welcome screen. No password or registration is required. Each visit creates a separate temporary workspace with sample tasks, a document and a guided tour. A browser profile shares its session across tabs. Use separate profiles or private contexts for simultaneous judging. Refresh keeps the current workspace. Reset restores its sample content. Sign out deletes it and the session expires after 30 minutes even if left open. Use fictional information only.
+
+[Create account](assets/3d-register.png) · [Judge sign-in](assets/3d-demo-signin.png) · [Sample workspace](assets/3d-dashboard.png)
+
+On Render the same endpoint uses the configured PostgreSQL database. The database role must be able to create the demo_limits table on startup. No demo credentials or seeded account are required. Anonymous sessions do not appear in registration analytics. Limits are 100 demo starts per UTC hour, 24 provider operations per workspace and 120 provider operations per UTC hour across all temporary workspaces. A provider job can include multiple HTTP requests. These are abuse controls, not a monetary spend cap. The existing authenticated account controls still apply.
+
+| Time | Demonstration |
+|---|---|
+| 0–15 s | Find the overdue sample assignment and the suggested first step. |
+| 15–40 s | Choose **Try a goal** and submit the three-goal request. Compare the two definite deadlines with the project date that needs clarification. |
+| 40–60 s | Review six proposed blocks and the method label. Approve, check the saved schedule, then use Execution Desk to undo. |
+| 60–85 s | Open **Sample document**. Expand the submission line, choose its printed date, edit the title and approve the proposed block. |
+| 85–105 s | Review the missed-task recovery option and unsent follow-up. Start a focus timer. |
+| 105–120 s | Inspect activity, memory and analytics. Reset the sample workspace when finished. |
+
+The English three-goal example uses local rules. The Telugu example is also available as text. Speech requires live access. Local fallback results are labeled. A timer, a draft or a scheduled block does not prove that an external responsibility was completed.
+
+### Architecture and visuals
+
+```mermaid
+flowchart LR
+  A[Voice or text] --> B[Supervisor] --> C[Document evidence] --> D[Delay detection]
+  D --> E[Plan and schedule] --> F{Review required}
+  F -->|Yes| G[Saved preview] --> H[Approve or cancel]
+  H -->|Approved| I[Execution]
+  F -->|Direct action| I
+  I --> J[Verification and memory] --> K[SQL transaction and readback]
+  K --> L[Receipt and scoped undo]
+```
+
+Three.js loads dynamically. The scene uses a perspective camera, lights and original geometry. Movement pauses offscreen, in hidden tabs and under reduced motion. The HTML controls remain usable without WebGL. Install the updated lockfile with `npm.cmd ci` on Windows before the first build. The Docker frontend stage includes the scene. The local account creator is deliberately excluded from the deployment image.
+
+[Onboarding](assets/3d-chapter1.png) · [Judge overview](assets/3d-dashboard.png) · [Workflow](assets/3d-workflow.png) · [Document](assets/3d-document.png) · [Approval](assets/3d-approval.png) · [Dark](assets/3d-dark.png) · [Mobile](assets/3d-mobile.png)
 
 ## Day 4 · Resolution 05
 
@@ -272,6 +314,7 @@ POST requests use `X-Flow: 1`; authenticated operations use the returned HttpOnl
 | Day 2 — 26 Dec | Adaptive scheduling, PWA recovery, testing and deployment readiness; Render service launched |
 | Day 3 — 27 Dec | Onboarding, general-purpose quick actions, multilingual multi-goal planning, memory and document actions; local verification completed |
 | Day 4 — 28 Dec | Execution Desk, schedule undo, exports, administrator analytics, voice workflow verification and PWA improvements |
+| Day 5 — 29 Dec | Interactive Three.js scenes, review checkpoints, document evidence, work preferences and scoped judge demonstration |
 
 **Next:** hosted verification after approval, investigate intermittent provider failures, expand deterministic multi-goal support, validate physical-device installation, and configure authorized external Voice Agents / Cowork connectors if access is available.
 

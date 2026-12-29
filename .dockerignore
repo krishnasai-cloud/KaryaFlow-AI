@@ -11,7 +11,11 @@
 !style.css
 !vite.config.ts
 !public/
-!public/**
+!public/192.png
+!public/512.png
+!public/manifest.webmanifest
+!public/sw.js
 !locale.ts
 !executionDesk.tsx
 !execution_desk.py
+!universe.ts

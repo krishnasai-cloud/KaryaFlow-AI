@@ -23,3 +23,16 @@ assets/preview.png
 qa-*.wav
 qa-*.mp3
 qa-syllabus.png
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+playwright-report/
+test-results/
+judge-login.txt
+qa-*.webm
+qa-*.m4a
+qa-*.ogg
+qa-*.flac
+*.pgdump
+*.sql.gz

@@ -195,6 +195,175 @@ class Flow(unittest.TestCase):
         d = self.c.get("/api/state").json()
         self.assertEqual((d["docs"], d.get("events", [])), ([], []))
 
+    def test_reviewed_source(self):
+        due=(now().date()+timedelta(days=3)).isoformat()
+        quote="Submit report by "+due
+        r=self.c.post("/api/run",data={"payload":json.dumps({"op":"upload"})},
+            files={"file":("notice.txt",("From: College\n"+quote).encode())}).json()
+        self.assertEqual(r["evidence"][1]["dates"],[due])
+        args=dict(text="Send report",quote=quote,document_key=r["docs"][-1]["desk_hash"])
+        forged=dict(op="add",confirmed_due="2035-12-31",**args)
+        self.assertEqual(self.c.post("/api/run",data={"payload":json.dumps(forged)}).status_code,422)
+        d=self.act("add",confirmed_due=due,**args)
+        self.assertFalse(d["tasks"])
+        saved=self.act("approve",id=d["pending"]["nonce"])
+        t=saved["tasks"][0]
+        self.assertEqual(t["deadline"],due)
+        self.assertEqual(saved["execution"][t["id"]]["source"]["quote"],quote)
+        self.assertNotIn(t["id"],self.act("undo",id=saved["undoId"])["execution"])
+
+    def test_mixed_document_approval_to_followup(self):
+        for lang,goal,topic,keyword in [
+            ("te","రేపు exam ఉంది, శుక్రవారం interview ఉంది.","గణితం","ఇంటర్వ్యూ"),
+            ("hi","कल exam है, शुक्रवार को interview है।","गणित","इंटरव्यू"),
+            ("en","Exam tomorrow, interview Friday.","Algebra","interview")
+        ]:
+            with self.subTest(lang=lang):
+                resp=self.c.post("/api/run",data={"payload":json.dumps(dict(op="agent",text=goal,lang=lang,review_plan=True))},
+                    files={"file":("syllabus.txt",topic.encode())})
+                self.assertEqual(resp.status_code,200)
+                proposal=resp.json()["pending"]
+                d=self.act("approve",id=proposal["nonce"])
+                slots=[t for t in d["tasks"] if t["id"] in d["last"]["ids"]]
+                self.assertEqual(slots,proposal["slots"])
+                self.assertEqual(date.fromisoformat(next(t["deadline"] for t in slots if keyword in t["title"])).weekday(),4)
+                study_task=next(t for t in slots if topic in t["title"])
+                self.assertEqual(study_task["deadline"],(now().date()+timedelta(days=1)).isoformat())
+                tid=study_task["id"]
+                check=self.c.post("/api/execution",json=dict(action="followup",task_id=tid,
+                    values=dict(owner="Tutor",ask="Check practice",check_on=now().date().isoformat())))
+                self.assertEqual(check.status_code,200)
+                self.assertEqual(check.json()["execution"][tid]["followup"]["delivery"],"not sent")
+                result=self.act("complete",id=tid)
+                self.assertTrue(next(t for t in result["tasks"] if t["id"]==tid)["done"])
+
+    def test_speech_timeout_classification(self):
+        from unittest.mock import patch
+        d={"lang":"te","hub":{}}
+        with patch("core.availability",return_value="configured"), patch.dict(os.environ,{"SARVAM_API_KEY":secrets.token_hex(8)}), patch("core.httpx.post",side_effect=httpx.ConnectTimeout("offline")):
+            self.assertIsNone(call(d,"Saaras","speech-to-text"))
+        self.assertEqual(speech_problem(d,"Saaras"),"timeout")
+        self.assertEqual(d["hub"]["Saaras"]["success"],0)
+
+    def test_passwordless_isolation(self):
+        normal=self.act("add",text="Private ordinary item")
+        self.assertEqual(self.c.post("/api/demo/login").status_code,409)
+        self.assertEqual(TestClient(app).post("/api/demo/login").status_code,403)
+        first,second=[TestClient(app,headers={"x-flow":"1"}) for _ in range(2)]
+        for visitor in (first,second):
+            r=visitor.post("/api/demo/login")
+            self.assertEqual(r.status_code,200)
+            self.assertIn("httponly",r.headers["set-cookie"].lower())
+            state=visitor.get("/api/state").json()
+            self.assertTrue(state["temporaryDemo"])
+            self.assertFalse(state["admin"])
+            self.assertNotIn("_demo_id",state)
+            self.assertNotIn("Private ordinary item",str(state))
+            self.assertEqual(visitor.get("/api/admin").status_code,403)
+            self.assertEqual(visitor.post("/api/check",data={"product":"105B"}).status_code,403)
+        independent=second.get("/api/state").json()["tasks"]
+        added=first.post("/api/run",data={"payload":json.dumps(dict(op="add",text="Guest only"))}).json()
+        self.assertEqual(len(added["tasks"]),7)
+        self.assertEqual(first.post("/api/demo/reset").status_code,200)
+        self.assertEqual(second.get("/api/state").json()["tasks"],independent)
+        self.assertEqual(self.c.get("/api/state").json()["tasks"],normal["tasks"])
+        token=first.cookies["flow"]
+        self.assertEqual(first.post("/api/logout").status_code,200)
+        self.assertEqual(first.get("/api/state",headers={"cookie":"flow="+token}).status_code,401)
+        self.assertEqual(second.get("/api/state").status_code,200)
+
+    def test_temporary_limits_and_expiry(self):
+        guest=TestClient(app,headers={"x-flow":"1"})
+        self.assertEqual(guest.post("/api/demo/login").status_code,200)
+        lookup=users.c.token==digest(guest.cookies["flow"])
+        with db.connect() as c:
+            state=c.scalar(select(users.c.state).where(lookup))
+        for _ in range(24):
+            demo_provider(state)
+        self.assertEqual(guest.post("/api/demo/reset").status_code,200)
+        with db.begin() as c:
+            state=c.scalar(select(users.c.state).where(lookup))
+            c.execute(users.update().where(lookup).values(expiry=1))
+        with self.assertRaises(HTTPException) as exc:
+            demo_provider(state)
+        self.assertEqual(exc.exception.status_code,429)
+        self.assertEqual(guest.get("/api/state").status_code,401)
+        purge_metrics()
+        with db.connect() as c:
+            self.assertIsNone(c.scalar(select(users.c.name).where(lookup)))
+
+    def test_scoped_judge(self):
+        self.assertEqual(self.c.post("/api/demo/reset").status_code,403)
+        original=self.c.get("/api/state").json()
+        name=secrets.token_hex(8)
+        password=secrets.token_urlsafe(20)
+        with db.begin() as c:
+            c.execute(users.insert().values(name=name,password=ph.hash(password),version=0,state=judge_workspace()))
+        demo=TestClient(app,headers={"x-flow":"1"})
+        def signin(client):
+            self.assertEqual(client.post("/api/auth",json=dict(name=name,password=password)).status_code,200)
+        signin(demo)
+        d=demo.get("/api/state").json()
+        self.assertFalse(d["admin"])
+        self.assertEqual(demo.get("/api/admin").status_code,403)
+        self.assertEqual(len(d["tasks"]),6)
+        self.assertEqual(d["analysis"]["late"],1)
+        self.assertEqual(d["desk"]["check_due"],1)
+        self.assertEqual(demo.post("/api/run",data={"payload":json.dumps(dict(op="agent",text="Plan my day"))}).json()["pending"]["op"],"schedule")
+        self.assertNotIn("pending",demo.post("/api/demo/reset").json())
+        signin(TestClient(app,headers={"x-flow":"1"}))
+        self.assertEqual(demo.get("/api/state").status_code,401)
+        self.assertEqual(self.c.get("/api/state").json()["tasks"],original["tasks"])
+
+    def test_preferences(self):
+        d=self.act("preferences",preferences=dict(start=8,end=18,focus=18,interval=60))
+        self.assertEqual(d["analysis"]["minutes"],18)
+        task=self.act("add",text="Reading")["tasks"][0]
+        self.assertTrue(8<=datetime.fromisoformat(task["start"]).hour<18)
+        self.assertNotIn("preferences",self.act("preferences"))
+
+    def test_student_three_deadlines(self):
+        self.c=TestClient(app,headers={"x-flow":"1"})
+        self.assertEqual(self.c.post("/api/demo/login").status_code,200)
+        before=self.c.get("/api/state").json()
+        preview=self.act("agent",text="I have an assignment tomorrow, an examination in two days and an interview next week.")
+        self.assertEqual(preview["tasks"],before["tasks"])
+        proposal=preview["pending"]
+        self.assertEqual(proposal["method"],"Local rules")
+        slots=proposal["slots"]
+        self.assertEqual(len(slots),6)
+        for item,days in zip(slots,[1,1,2,2,None,None]):
+            self.assertEqual(item["deadline"],(now().date()+timedelta(days=days)).isoformat() if days else None)
+            self.assertEqual(item["priority"],3 if days else 2)
+        self.assertIn("interview",slots[-1]["title"])
+        self.assertIn("examination",slots[2]["title"])
+        saved=self.act("approve",id=proposal["nonce"])
+        self.assertEqual(saved["last"]["ids"],[t["id"] for t in slots])
+        self.assertEqual(self.c.get("/api/state").json()["tasks"][-6:],slots)
+        self.assertEqual(self.act("undo",id=saved["undoId"])["tasks"],before["tasks"])
+        recovery=self.act("reschedule")["pending"]
+        moved=self.act("approve",id=recovery["nonce"])
+        self.assertLess(moved["analysis"]["late"],before["analysis"]["late"])
+        done=self.act("complete",id=recovery["slots"][0]["id"])
+        self.assertEqual(done["analysis"]["completed"],before["analysis"]["completed"]+1)
+
+    def test_schedule_checkpoint(self):
+        goal="Prepare for an interview tomorrow and finish my assignment on Friday."
+        d=self.act("agent",text=goal,review_plan=True)
+        self.assertFalse(d["tasks"])
+        self.assertFalse(d["last"]["ids"])
+        pending=self.c.get("/api/state").json()["pending"]
+        self.assertEqual(pending["op"],"schedule")
+        replay={"payload":json.dumps(dict(op="approve",id=pending["nonce"]))}
+        self.assertEqual(self.c.post("/api/run",data={"payload":json.dumps(dict(op="approve",id="wrong"))}).status_code,409)
+        result=self.act("approve",id=pending["nonce"])
+        self.assertEqual(result["tasks"],pending["slots"])
+        self.assertEqual(len(result["last"]["ids"]),len(pending["slots"]))
+        self.assertEqual(self.c.post("/api/run",data=replay).status_code,409)
+        self.assertFalse(self.act("undo",id=result["undoId"])["tasks"])
+        self.act("agent",text=goal,review_plan=True)
+        self.assertFalse(self.act("cancel")["tasks"])
+
     def test_github_reminder(self):
         tasks=self.act("agent",text="Complete my assignment by tomorrow, prepare for my interview on Friday, and remind me to update GitHub.")["tasks"]
         self.assertEqual(len(tasks),5)

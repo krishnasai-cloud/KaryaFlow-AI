@@ -9,9 +9,11 @@ try {
   });
   const name = "exam-" + crypto.randomUUID().slice(0, 8);
   await page.goto("http://127.0.0.1:8000/");
+  await page.click(".begin");
   await page.click(".skipTour");
   await page.fill("[name=name]", name);
   await page.fill("[name=password]", crypto.randomUUID());
+  await page.fill("[name=confirmPassword]",await page.inputValue("[name=password]"));
   await page.click(".auth .primary");
   await page.waitForSelector(".command");
   const goal =
@@ -22,7 +24,12 @@ try {
   });
   await page.click(".command .primary");
   const response = await res;
-  const d = await response.json();
+  let d = await response.json();
+  if(d.pending?.op==="schedule"){
+    const approved=page.waitForResponse(r=>r.url().endsWith("/api/run"));
+    await page.click(".overlay .primary");
+    d=await (await approved).json();
+  }
   console.log(
     "API",
     response.status(),

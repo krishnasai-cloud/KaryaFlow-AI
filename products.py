@@ -196,10 +196,11 @@ def decisions(d, goal, steps):
 
 def studio(d, raw=None, source=None, target=None):
     import os, base64, httpx, re
-    from core import availability, languages
+    from core import availability, languages, demo_provider
 
     if availability() != "configured":
         return ""
+    demo_provider(d)
     stat = d["hub"].setdefault("Content Studio", {"success": 0, "failed": 0})
     stat["at"] = stamp()
 

@@ -2,7 +2,7 @@ FROM node:26-bookworm-slim AS frontend
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev --no-audit --no-fund
-COPY executionDesk.tsx index.html main.tsx locale.ts style.css vite.config.ts ./
+COPY universe.ts executionDesk.tsx index.html main.tsx locale.ts style.css vite.config.ts ./
 COPY public/ ./public/
 RUN npm run build && test -s dist/index.html
 

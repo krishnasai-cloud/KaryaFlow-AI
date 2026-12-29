@@ -1,4 +1,40 @@
 # Resolution 05 · Stop procrastinating
+## 29 December 2026 · Pre-submission QA
+
+### Local checks
+
+- Backend baseline 55 passed. Final 56 passed, 0 failed in 17.219 s. TypeScript no-emit passed. Production build passed in 7.62 s with Lucide directive warnings.
+- The local planner previously omitted the examination from a combined request. The new test_student_three_deadlines regression exercises an assignment tomorrow and exam in two days (priority 3), plus an interview next week (priority 2, exact date requires clarification). Six slots previewed, approved, checked against receipt IDs and storage, then undo, recovery and completion tested. This is deterministic coverage, not live model evidence.
+- verify_judge.py passed in Edge with WebGL, five chapters, registration, independent demo contexts, approval, undo, document evidence and deadline, focus, 12 routes, reset and logout. smoke.py passed after correcting an after-hours assumption about today's tasks and pacing the test client below the existing request limit. Coverage included 11 languages, responsive views, themes, auth and password visibility, calendar, memory, execution, admin routing and analytics, 11 product cards, recording failure handling and offline shell. Install events were simulated. Native installation and exhaustive button coverage remain manual.
+- Local PostgreSQL 17.12 production-mode demo persisted across restart. Secure cookie, admin denial, reset and logout checks passed. Docker configuration reviewed only, Docker unavailable.
+- Created local ordinary accounts karyaflow_voice_test and karyaflow_cowork_test with separate generated passwords discarded after testing. No existing credentials changed. Independent synthetic task lists and HTTP 403 admin denial verified. Test bindings were process-only. Local persistent connector settings were not ready.
+- POST /api/bridge/voice and /api/bridge/cowork require X-Flow: 1 and Authorization: Bearer <connector-token> (at least 32 token characters). JSON allows action and goal only. review returned 200 with a pending list. task and study require a nonblank goal (max 240 characters). reschedule needs no goal. Each proposal returned 200 awaiting_user_approval. Owner approval through /api/run applied one move, one new task and three local study blocks per account, verified in storage. Invalid bearer or missing X-Flow returned 403, malformed fields/actions or blank required goals 422, pending conflict 409. Daily reports ran inside KaryaFlow. Neither remote product invoked the bridge in this test.
+
+### Provider evidence from synthetic inputs
+
+| Product | Operation | Observed outcome |
+| --- | --- | --- |
+| Sarvam 105B | /v2/chat/completions, maths exam | Live HTTP 200, approval 200 and three saved blocks for two requested. Count fidelity failed. Earlier exam request failed validation twice and used local fallback. |
+| Token Factory | /v2/chat/completions, Gemma review | Live 200, 115 characters |
+| Prism | /v2/systemone | Live 200, five decisions |
+| Saaras | /speech-to-text | Live 200, Telugu transcript of 81 characters |
+| Bulbul | /text-to-speech | Live 200, 63,548 decoded bytes |
+| Dictate | /v2/dictate | Live 200, Hindi transcript of 50 characters |
+| Mayura v1 | /translate | Live 200, Telugu to English, 22 characters |
+| Document AI | doc_ai SDK, PNG | Live completed, algebra and 2027-01-10 extracted |
+| Content Studio | /dubbing/jobs | Historical English to Hindi completion only, no new paid job |
+| Voice Agents | Coach tool | Local bridge only, authorized remote call and human speech pending |
+| Cowork | Custom API | Local bridge only, authorized remote run pending |
+
+Speech inputs were synthesized. Successful responses do not establish human speech accuracy.
+
+### Hosted release checks
+
+Render deployment dep-dcp97tflk1mc73993cig matched [GitHub main at inspection](https://github.com/krishnasai-cloud/KaryaFlow-AI/commit/1c43275009327fbd7aca3feb629dc1e7eac897f4). Homepage first returned 503, then 200. /api/health returned 200 ready. No reproduced 502 or established cause. 96 successful health entries in the 100-log sample. Public sign-in lacked Try Judge Demo. Docker configuration builds the frontend and starts engine:app on 0.0.0.0 with dynamic PORT.
+
+Render listed both connector user/token pairs, provider key, database URL, environment and cookie settings by name only. KARYA_ADMIN_USERS was absent from the inspected list. Hosted Postgres was available but network restrictions blocked account queries. Verify existing owners through authorized private access before binding or creating accounts. Confirm admin configuration, run Coach and Cowork manually, then check pending proposals and receipts in the matching sessions. Do not relax database access. After an approved release, retest public demo isolation and health in fresh sessions.
+
+No staged files. Candidate path and known-value scans found no credential hits. Repeat before publishing. No push, deployment, scheduled job or plan change.
 
 ## 28 December · Local release checks
 
@@ -112,3 +148,80 @@ smoke.py exited 0. The suite covered 11 onboarding languages, registration, cred
 Edge registered the service worker and recovered from an offline reload. Synthetic beforeinstallprompt and appinstalled events exercised dismissal, acceptance and installed UI. [Simulated state](assets/install-simulated.png) is not evidence of an OS installation.
 
 [Previous overview](assets/before/screen-0.png) · [Updated overview](assets/screen-0.png) · [Previous admin](assets/before/admin.png) · [Updated admin](assets/admin.png) · [Dark admin](assets/admin-dark.png) · [Assistant](assets/screen-5.png) · [Follow-up](assets/follow-up.png) · [Mobile](assets/compact-0.png)
+
+## Day 5 · 29 December 2026
+
+| Local check | Observed outcome |
+|---|---|
+| Python unittest | Baseline 47 passed. Final 51 passed in 10.980 seconds |
+| Build | Vite and TypeScript passed. Lucide directives and large bundle warnings remain |
+| Edge smoke | Exit 0. Eleven interface selections, five tour pages, registration, login, logout, role checks, settings, scheduling, focus, exports, calendar, both themes and offline recovery |
+| Responsive checks | 360, 390, 768, 1024 and 1440 CSS pixels |
+| Additional Edge run | Edited a notice task, confirmed the source date, approved the slot and checked the stored title, deadline and quote. Both manifest icon dimensions matched |
+| Database | Local PostgreSQL 17.12 restart retained the task. Admin aggregate check passed |
+| Mixed-language regression | Synthetic syllabus and typed Telugu-English, Hindi-English and English requests. Checked independent exam and interview dates, approval, exact slots, unsent follow-up and user-confirmed completion |
+| PWA | Deferred prompt events were simulated in tests. Edge exercised a real service worker and offline reload. Physical installation remains unverified |
+
+### Before and after
+
+Day 4 captures preserved from the baseline repository are paired with new isolated Edge runs. Content and scroll positions vary.
+
+| Screen | Before | After |
+|---|---|---|
+| Welcome | [Before](assets/day5-before/tour.png) | [After](assets/tour.png) |
+| Sign in | [Before](assets/day5-before/signin.png) | [After](assets/signin.png) |
+| Overview | [Before](assets/day5-before/screen-0.png) | [After](assets/screen-0.png) |
+| Mobile | [Before](assets/day5-before/compact-0.png) | [After](assets/compact-0.png) |
+| Admin | [Before](assets/day5-before/admin.png) | [After](assets/admin.png) |
+
+[Telugu proposal](assets/day5-approval.png) · [Source review](assets/day5-document.png) · [Preview](assets/day5-source-preview.png) · [Saved workspace](assets/day5-source-saved.png) · [Preferences](assets/day5-settings.png)
+
+### Live integration boundary
+
+Reviewed the eleven provider references linked in the Day 4 section. The new verify_voice.mjs run stopped at the assertion that the returned language was Telugu. Direct Saaras and Dictate calls with the synthetic Telugu WAV each raised ConnectTimeout. The remaining live Hindi and English requests were skipped after those failures. No verified Day 5 transcript, synthesis, document service, 105B response or complete voice chain is claimed. The other product categories retain their historical evidence or configuration status. The existing Render health request raised WebException. This does not establish that the service was down.
+
+## WebGL and dedicated judge evidence · 29 December 2026
+
+| Verification | Observed result |
+|---|---|
+| Backend | 51 baseline tests. 53 passed in 14.051 seconds on the revised code. Added scope, session replacement and simulated provider timeout checks. |
+| Build | Production Vite compile in 2.07 seconds and TypeScript check passed. |
+| Edge general smoke | Exit 0 on the WebGL build before final scene styles and timeout messaging. Eleven language selections, registration, authentication, admin denial and return, task workflows, calendar, focus, exports, theme, simulated install events and real offline recovery. |
+| Dedicated judge | Local SQLite sign-in with a generated ordinary account. A separate loopback Edge run with live provider access disabled checked actual WebGL canvases using SwiftShader, five chapters, all 12 personal routes, six-slot preview and approval, undo, source-based creation, focus controls, reset and logout. No captured page errors. |
+| Widths | 360, 390, 768, 1024 and 1440 CSS pixels. Automated overflow checks do not establish physical device performance. |
+| Persistence | PostgreSQL 17.12 on loopback retained a task and aggregate counters across process restart with production configuration. |
+| Speech | Dedicated synthetic Telugu and Hindi recordings both produced empty results with Saaras marked unavailable. Local HTTP 200 responses did not count as provider success. |
+| Public service | Health request timed out connecting. Cold-start duration and public authentication unverified. |
+
+### Visual comparisons
+
+| View | Earlier capture | WebGL build |
+|---|---|---|
+| Welcome | [First screen](assets/pre-webgl/tour.png) | [Landing](assets/3d-welcome.png) |
+| Onboarding | [Scenario](assets/pre-webgl/day5-scenarios.png) | [Problem](assets/3d-chapter1.png), [Scenario](assets/3d-chapter2.png), [Workflow](assets/3d-chapter3.png), [Languages](assets/3d-chapter4.png), [Sample](assets/3d-chapter5.png) |
+| Registration | [Before](assets/pre-webgl/register.png) | [After](assets/3d-register.png) |
+| Overview | [Earlier account](assets/pre-webgl/screen-0.png) | [Judge](assets/3d-dashboard.png) |
+| Assistant | [Before](assets/pre-webgl/screen-5.png) | [After](assets/3d-workflow.png) |
+| Documents | [Before](assets/pre-webgl/day5-document.png) | [After](assets/3d-document.png) |
+| Approval | [Before](assets/pre-webgl/day5-approval.png) | [After](assets/3d-approval.png) |
+| Mobile | [Before](assets/pre-webgl/compact-0.png) | [After](assets/3d-judge-mobile.png) |
+| Dark | [Before](assets/pre-webgl/dark.png) | [After](assets/3d-dark.png) |
+| Admin | [Before](assets/pre-webgl/admin.png) | [After](assets/admin.png) |
+
+The baselines are preserved earlier captures. Accounts, fixtures, viewports and scroll positions differ.
+
+### Operator setup for unverified products
+
+1. No active server-side Voice Agents or Cowork user/token pairs were found. Use a separate trusted test account for each connector, keep access private and obtain consent before sharing task titles. Configure a different secret of at least 32 characters for each server-side bearer token. Never bind a public caller to a personal account.
+2. For [Voice Agents API tools](https://docs.sarvam.ai/voice-agents/build/tools/https-tool), configure KARYA_VOICE_USER and KARYA_VOICE_TOKEN on an authorized HTTPS service. In a private multilingual coach agent add a POST tool targeting /api/bridge/voice with bearer auth, X-Flow set to 1 and JSON content. Test {"action":"review"} first. Instruct the agent to propose a single task with {"action":"task","goal":"Review sample brief"} and wait for in-app approval. Verify saved state before confirming success. No telephone number is needed for this tool test.
+3. For [Cowork connectors](https://docs.sarvam.ai/changelog/2026/11/30), set KARYA_COWORK_USER and KARYA_COWORK_TOKEN. Confirm support for authenticated HTTP or provide a separately reviewed compatible adapter. The REST bridge is not an MCP server. Attach the private connector to the agent, test POST /api/bridge/cowork with the same header pattern and review action, then configure a [morning briefing](https://docs.sarvam.ai/cowork/use-cases/morning-briefings) only after authorization. Compare the briefing with real stored tasks. Do not schedule external writes. The local bridge cannot independently upload documents or deliver reports.
+
+## Final passwordless demo check · 29 December
+
+The [sign-in button](assets/3d-demo-signin.png) creates an independent 30-minute sample workspace. The legacy judge account and ordinary accounts were preserved. No judge password is needed.
+
+- 55 Python tests passed in 25.280 seconds on the final backend. TypeScript and production Vite build passed. Edge general smoke passed.
+- The focused Edge test entered without credentials, approved and undid six scheduled tasks, confirmed a document deadline, exercised focus controls, visited the 12 personal routes and reset the workspace. A second browser context retained its original tasks.
+- Local PostgreSQL 17.12 in production mode initially returned 429 on a new workspace because the quota upsert used driver row counts. The revised RETURNING check passed on both SQLite and PostgreSQL. Secure cookie, restart, session isolation from admin analytics, reset and logout checks passed. No Render deployment was performed.
+- The live 105B request timed out. Local rules generated three tasks which were approved and saved in an isolated QA database. The Telugu Saaras and Hindi Dictate requests also timed out. These recordings were synthesized QA fixtures. There was no human voice recording available for this run.
+- Voice Agents and Cowork remained unconfigured. Follow the private operator setup above before any external test.

@@ -190,3 +190,20 @@ def apply(state, action, task_id, values, timestamp):
         raise DeskError("Unknown execution action")
     _meta(state)[task_id] = m
     return m
+
+
+def evidence_lines(doc):
+    # Return literal excerpts, never inferred identities or resolved relative dates.
+    rows = []
+    for line in doc["text"].splitlines():
+        line = line.strip()
+        if not line or len(line)>500:
+            continue
+        label = re.match(r"^(from|sender|recipient|to|subject|purpose|విషయం|विषय)\s*[:：]",line,re.I)
+        dates = _dates(line)
+        action = re.search(r"\b(submit|due|deadline|deliver|pay|send|must|apply|upload)\b|సమర్పించ|జమ చేయ|अंतिम|जमा",line,re.I)
+        if label or action or dates:
+            rows.append(dict(quote=line, dates=dates, action=bool(action and not label)))
+        if len(rows)>=24:
+            break
+    return rows
