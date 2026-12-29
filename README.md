@@ -5,14 +5,27 @@
   <p>A multilingual, agentic productivity workspace that turns overwhelming goals into practical, reviewable and verifiable actions.</p>
   <p><strong>Sarvam AI Year-End Hackathon 2026 · Resolution 05 — Stop Procrastinating</strong></p>
   <p>
+    <a href="https://youtu.be/qAoC2BCYFOU"><img alt="Watch final project video" src="https://img.shields.io/badge/WATCH_FINAL_VIDEO-FF0000?style=for-the-badge&logo=youtube&logoColor=white" /></a>
     <a href="https://karyaflow-589u.onrender.com"><img alt="Launch live demo" src="https://img.shields.io/badge/LAUNCH_LIVE_DEMO-5146BE?style=for-the-badge&logo=render&logoColor=white" /></a>
     <a href="#two-minute-judge-demo"><img alt="Judge demo guide" src="https://img.shields.io/badge/JUDGE_DEMO-NO_PASSWORD-008F91?style=for-the-badge" /></a>
     <a href="HACKATHON_EVIDENCE.md"><img alt="QA and provider evidence" src="https://img.shields.io/badge/QA_%26_EVIDENCE-182136?style=for-the-badge" /></a>
   </p>
   <a href="https://karyaflow-589u.onrender.com"><img src="assets/3d-welcome.png" width="100%" alt="Actual KaryaFlow AI home with the interactive purple and teal 3D assistant orb, calendar, checklist, clock and microphone" /></a>
   <p><em>Click the actual project screenshot to explore the interactive Three.js experience.</em></p>
-  <p><a href="#the-product">Product</a> · <a href="#two-minute-judge-demo">Judge demo</a> · <a href="#visual-experience">Gallery</a> · <a href="#agent-architecture">Architecture</a> · <a href="#sarvam-ai-integrations">Sarvam</a> · <a href="#quick-start">Setup</a> · <a href="#verification">Verification</a></p>
+  <p><a href="#final-working-project-video--judge-showcase">Final video</a> · <a href="#the-product">Product</a> · <a href="#two-minute-judge-demo">Judge demo</a> · <a href="#visual-experience">Gallery</a> · <a href="#agent-architecture">Architecture</a> · <a href="#sarvam-ai-integrations">Sarvam</a> · <a href="#quick-start">Setup</a> · <a href="#verification">Verification</a></p>
 </div>
+
+## Final working project video — Judge showcase
+
+<div align="center">
+  <a href="https://youtu.be/qAoC2BCYFOU"><img src="https://img.youtube.com/vi/qAoC2BCYFOU/hqdefault.jpg" width="720" alt="Watch the final KaryaFlow AI project demonstration on YouTube" /></a>
+  <p><a href="https://youtu.be/qAoC2BCYFOU"><img src="https://img.shields.io/badge/WATCH_FINAL_DEMO-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch final demo on YouTube" /></a></p>
+  <p><strong>Dear judges, start here to see KaryaFlow AI in action.</strong></p>
+</div>
+
+Discover how KaryaFlow AI transforms everyday responsibilities into actionable plans through multilingual agentic intelligence, human-approved execution, focus tools and productivity tracking.
+
+**Watch the [final working project video](https://youtu.be/qAoC2BCYFOU), then experience the [live application](https://karyaflow-589u.onrender.com) using Try Judge Demo — no credentials required.**
 
 | Automated backend QA | Language interfaces | Sarvam evidence | Hosted release |
 | :---: | :---: | :---: | :---: |
